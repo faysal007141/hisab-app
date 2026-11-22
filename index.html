@@ -99,6 +99,8 @@
   .subbtn.active{background:var(--primary);color:#fff;border-color:var(--primary)}
   .subpanel{display:none}
   .subpanel.active{display:block}
+  .psubpanel{display:none}
+  .psubpanel.active{display:block}
   /* এজেন্ট ড্যাশবোর্ড */
   .dashhead{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:6px 0 16px}
   .dashhead h3{font-size:21px;margin:0;color:var(--ink)}
@@ -160,6 +162,7 @@
   .badge.ot{background:#fdecec;color:var(--loss)}
   .del{background:none;border:none;color:var(--loss);cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 6px;border-radius:6px}
   .edb{background:none;border:none;color:var(--primary);cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 6px;border-radius:6px;margin-right:2px}
+  .del-prodrun{background:none;border:none;color:var(--loss);cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 6px;border-radius:6px}
   .edt{background:none;border:none;color:var(--primary);cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 6px;border-radius:6px;margin-right:2px}
   .edt:hover{background:#e7f4f3}
   .del:hover{background:#fde8e8}
@@ -536,6 +539,11 @@
 
   <!-- ============ STOCK ============ -->
   <section class="panel" id="panel-stock">
+    <div class="subnav" id="stkSubnav">
+      <button class="subbtn active" data-sub="stock">📦 স্টক</button>
+      <button class="subbtn" data-sub="prod">🏭 প্রোডাকশন হাউস</button>
+    </div>
+    <div class="subpanel active" data-sub="stock">
     <div class="card">
       <h2>স্টকে মোট মালের মূল্য
         <span class="sub">কেনা দামে (গড়)</span>
@@ -570,6 +578,80 @@
       <div class="field"><label>তারিখ বাছুন (খালি রাখলে সাম্প্রতিক ২০টি)</label><input type="date" id="stockInDate"></div>
       <div class="list" id="stockInList"><div class="empty">লোড হচ্ছে…</div></div>
     </div>
+    </div><!-- /stock subpanel -->
+
+    <!-- ===== প্রোডাকশন হাউস ===== -->
+    <div class="subpanel" data-sub="prod">
+      <div class="subnav" id="prodSubnav" style="margin-bottom:12px">
+        <button class="subbtn active" data-psub="make">🏭 প্রোডাকশন করুন</button>
+        <button class="subbtn" data-psub="tpl">📋 কম্বো টেমপ্লেট</button>
+        <button class="subbtn" data-psub="mat">🧱 কাঁচামাল স্টক</button>
+      </div>
+
+      <!-- প্রোডাকশন করুন -->
+      <div class="psubpanel active" data-psub="make">
+        <div class="card">
+          <h2>প্রোডাকশন করুন <span class="sub">কম্বো টেমপ্লেট বেছে কয়টা বানানো হয়েছে লিখুন — কাঁচামাল নিজে থেকে কমবে, তৈরি কম্বো বর্তমান স্টকে যোগ হবে</span></h2>
+          <div class="grid">
+            <div class="field"><label>তারিখ</label><input type="date" id="pr_date"></div>
+            <div class="field"><label>কম্বো টেমপ্লেট</label><select id="pr_tpl"><option value="">— বাছুন —</option></select></div>
+          </div>
+          <div class="field" style="max-width:220px"><label>কয়টা বানানো হয়েছে</label><input type="number" id="pr_qty" min="1" step="1" placeholder="যেমন: 10" value="1"></div>
+          <div id="pr_preview"></div>
+          <div class="field"><label>নোট (ঐচ্ছিক)</label><input type="text" id="pr_note" placeholder="যেমন: আজকের গোডাউন প্রোডাকশন"></div>
+          <button class="btn" id="pr_save">প্রোডাকশন সম্পন্ন করুন</button>
+        </div>
+        <div class="card">
+          <h2>সাম্প্রতিক প্রোডাকশন</h2>
+          <div class="list" id="prodRunList"><div class="empty">লোড হচ্ছে…</div></div>
+        </div>
+      </div>
+
+      <!-- কম্বো টেমপ্লেট -->
+      <div class="psubpanel" data-psub="tpl">
+        <div class="card">
+          <h2>কম্বো টেমপ্লেট বানান <span class="sub">একটা কম্বো বানাতে কী কী ও কয়টা লাগে — কাঁচামাল বা অন্য প্রোডাক্ট দুটোই দেওয়া যায়</span></h2>
+          <div class="grid">
+            <div class="field"><label>কম্বোর নাম (তৈরি প্রোডাক্ট)</label><select id="tpl_out"></select></div>
+            <div class="field"><label>অথবা নতুন নাম টাইপ করুন</label><input type="text" id="tpl_outM" placeholder="তালিকায় না থাকলে"></div>
+          </div>
+          <label style="font-weight:600;font-size:13px;color:var(--muted);display:block;margin:10px 0 6px">উপকরণ (প্রতি ১টি কম্বোতে যা লাগে)</label>
+          <div id="tpl_items"></div>
+          <button class="btn ghost" id="tpl_additem" type="button" style="width:auto;padding:8px 14px;font-size:13.5px;margin-top:2px">+ আরেকটা উপকরণ</button>
+          <div class="infobar" id="tpl_cost" style="margin:12px 0">প্রতি কম্বোর আনুমানিক খরচ: ৳0</div>
+          <button class="btn" id="tpl_save">টেমপ্লেট সেভ করুন</button>
+        </div>
+        <div class="card">
+          <h2>টেমপ্লেট তালিকা</h2>
+          <div class="list" id="tplList"><div class="empty">লোড হচ্ছে…</div></div>
+        </div>
+      </div>
+
+      <!-- কাঁচামাল স্টক -->
+      <div class="psubpanel" data-psub="mat">
+        <div class="card">
+          <h2>কাঁচামাল স্টক যোগ <span class="sub">র‌্য প্রোডাক্ট কেনা হলে এখানে এন্ট্রি দিন — ব্রাশ, গ্লাভস, লিকুইড, টেপ, স্পঞ্জ, পলিথিন ইত্যাদি</span></h2>
+          <div class="grid">
+            <div class="field"><label>তারিখ</label><input type="date" id="mat_date"></div>
+            <div class="field"><label>কাঁচামালের নাম</label><input type="text" id="mat_name" list="matNames" placeholder="যেমন: ব্রাশ" autocomplete="off"><datalist id="matNames"></datalist></div>
+          </div>
+          <div class="grid">
+            <div class="field"><label>পরিমাণ (পিস/একক)</label><input type="number" id="mat_qty" min="0" step="0.01" placeholder="0"></div>
+            <div class="field"><label>প্রতি এককের কেনা দাম ৳</label><input type="number" id="mat_cost" min="0" step="0.01" placeholder="0"></div>
+          </div>
+          <div class="field"><label>নোট (ঐচ্ছিক)</label><input type="text" id="mat_note" placeholder="যেমন: নতুন চালান"></div>
+          <button class="btn" id="mat_save">কাঁচামাল যোগ করুন</button>
+        </div>
+        <div class="card">
+          <h2>বর্তমান কাঁচামাল স্টক</h2>
+          <div class="list" id="matStockList"><div class="empty">লোড হচ্ছে…</div></div>
+        </div>
+        <div class="card">
+          <h2>সাম্প্রতিক কাঁচামাল যোগ</h2>
+          <div class="list" id="matInList"><div class="empty">লোড হচ্ছে…</div></div>
+        </div>
+      </div>
+    </div><!-- /prod subpanel -->
   </section>
 
   <!-- ============ CASH ============ -->
@@ -1151,6 +1233,7 @@ const bizLabel = b => (BIZ[b]&&BIZ[b].label) || 'Aqua Purify BD';
 let ALL_SALES=[], ALL_RETURNS=[], ALL_EXPENSES=[], ALL_STOCK=[], ALL_CASHIN=[], ALL_ZONE=[];
 let SALES=[], RETURNS=[], EXPENSES=[], STOCK=[], CASHIN=[], ZONE=[], PROFILES=[], DELREQS=[], EDITREQS=[], EMPLOYEES=[], SALARY=[], CCORDERS=[], ATTEND=[], ADVANCES=[], CC_ITEMS=[], CC_COMM=[];
 let APP_SETTINGS={};
+let ALL_PROD_MAT=[], ALL_PROD_TPL=[], ALL_PROD_RUN=[], PROD_MAT=[], PROD_TPL=[], PROD_RUN=[];
 
 function applyBizFilter(){
   SALES   = ALL_SALES.filter(x=>bizOf(x)===CURRENT_BIZ);
@@ -1159,20 +1242,29 @@ function applyBizFilter(){
   STOCK   = ALL_STOCK.filter(x=>bizOf(x)===CURRENT_BIZ);
   CASHIN  = ALL_CASHIN.filter(x=>bizOf(x)===CURRENT_BIZ);
   ZONE    = ALL_ZONE.filter(x=>bizOf(x)===CURRENT_BIZ);
+  PROD_MAT = ALL_PROD_MAT.filter(x=>bizOf(x)===CURRENT_BIZ);
+  PROD_TPL = ALL_PROD_TPL.filter(x=>bizOf(x)===CURRENT_BIZ);
+  PROD_RUN = ALL_PROD_RUN.filter(x=>bizOf(x)===CURRENT_BIZ);
 }
 async function loadAll(){
   try{
     // সব টেবিল একসাথে (parallel) — অনেক দ্রুত
-    const [s,r,e,stk,zn]=await Promise.all([
+    const [s,r,e,stk,zn,pm,pt,prn]=await Promise.all([
       db.from('hisab_sales').select('*').order('sale_date',{ascending:false}).order('id',{ascending:false}),
       db.from('hisab_returns').select('*').order('return_date',{ascending:false}).order('id',{ascending:false}),
       db.from('hisab_expenses').select('*').order('expense_date',{ascending:false}).order('id',{ascending:false}),
       db.from('hisab_stock').select('*').order('stock_date',{ascending:false}).order('id',{ascending:false}),
       db.from('zone_changes').select('*').order('id',{ascending:false}),
+      db.from('prod_materials').select('*').order('mat_date',{ascending:false}).order('id',{ascending:false}),
+      db.from('prod_templates').select('*').order('id',{ascending:false}),
+      db.from('prod_runs').select('*').order('run_date',{ascending:false}).order('id',{ascending:false}),
     ]);
     if(s.error||r.error||e.error) throw (s.error||r.error||e.error);
     ALL_SALES=s.data||[]; ALL_RETURNS=r.data||[]; ALL_EXPENSES=e.data||[]; ALL_STOCK=stk.data||[];
     ALL_ZONE = zn.error ? [] : (zn.data||[]);
+    ALL_PROD_MAT = pm.error ? [] : (pm.data||[]);
+    ALL_PROD_TPL = pt.error ? [] : (pt.data||[]);
+    ALL_PROD_RUN = prn.error ? [] : (prn.data||[]);
     if(CURRENT_PROFILE && CURRENT_PROFILE.role==='admin'){
       const [pr,dr,er,ci,emp,sal,cc,att,adv,ccit,setg,ccm]=await Promise.all([
         db.from('profiles').select('*').order('created_at',{ascending:true}),
@@ -1526,6 +1618,91 @@ function renderStockIn(){
       <button class="del" data-t="hisab_stock" data-id="${s.id}">মুছুন</button>
     </div></div>`).join('');
 }
+/* ================= প্রোডাকশন হাউস ================= */
+function matNames(){ return [...new Set(PROD_MAT.map(m=>m.name).filter(Boolean))]; }
+function matAvgCost(name){ let q=0,c=0; PROD_MAT.forEach(m=>{ if(m.name===name){ q+=n(m.qty); c+=n(m.qty)*n(m.unit_cost); } }); return q>0?c/q:0; }
+function matPurchased(name){ return PROD_MAT.filter(m=>m.name===name).reduce((a,m)=>a+n(m.qty),0); }
+function matConsumed(name){ let t=0; PROD_RUN.forEach(run=>{ (run.items||[]).forEach(it=>{ if(it.kind==='raw' && it.name===name) t+=n(it.total); }); }); return t; }
+function matCurrent(name){ return matPurchased(name)-matConsumed(name); }
+function itemUnitCost(it){ if(it.kind==='product'){ const r=stockByProduct().rows.find(x=>x.product===it.name); return r?r.avg:0; } return matAvgCost(it.name); }
+function templateUnitCost(tpl){ return (tpl.items||[]).reduce((a,it)=>a+n(it.qty)*itemUnitCost(it),0); }
+
+function tplItemRow(it){
+  it=it||{kind:'raw',name:'',qty:1};
+  const div=document.createElement('div'); div.className='tpl-itemrow';
+  div.style.cssText='display:grid;grid-template-columns:92px 1fr 66px 28px;gap:8px;margin-bottom:8px;align-items:center';
+  div.innerHTML=`<select class="ti-kind"><option value="raw">কাঁচামাল</option><option value="product">প্রোডাক্ট</option></select>
+    <span class="ti-namewrap"></span>
+    <input type="number" class="ti-qty" min="0" step="0.01" placeholder="কয়টা" value="${it.qty||1}">
+    <button class="ti-del" type="button" style="background:none;border:none;color:var(--loss);font-size:20px;cursor:pointer;padding:0">×</button>`;
+  const wrap=div.querySelector('.ti-namewrap');
+  const buildName=(kind)=> kind==='product'
+    ? '<select class="ti-name"><option value="">— প্রোডাক্ট —</option>'+BIZ[CURRENT_BIZ].products.map(p=>`<option value="${p}">${p}</option>`).join('')+'</select>'
+    : '<input type="text" class="ti-name" list="matNames" placeholder="কাঁচামাল" autocomplete="off">';
+  wrap.innerHTML=buildName(it.kind);
+  const kindSel=div.querySelector('.ti-kind'); kindSel.value=it.kind;
+  const nm=div.querySelector('.ti-name'); if(nm) nm.value=it.name||'';
+  kindSel.onchange=()=>{ wrap.innerHTML=buildName(kindSel.value); tplCostPreview(); };
+  return div;
+}
+function tplAddItem(it){ const box=$('tpl_items'); if(box){ box.appendChild(tplItemRow(it)); tplCostPreview(); } }
+function readTplItems(){ return [...document.querySelectorAll('#tpl_items .tpl-itemrow')].map(r=>({ kind:r.querySelector('.ti-kind').value, name:(r.querySelector('.ti-name')?r.querySelector('.ti-name').value:'').trim(), qty:n(r.querySelector('.ti-qty').value) })).filter(it=>it.name&&it.qty>0); }
+function tplCostPreview(){ const c=readTplItems().reduce((a,it)=>a+it.qty*itemUnitCost(it),0); const el=$('tpl_cost'); if(el) el.innerHTML='প্রতি কম্বোর আনুমানিক খরচ: <b>'+money(c)+'</b>'; }
+
+function renderProduction(){
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  const dl=$('matNames'); if(dl) dl.innerHTML=matNames().map(x=>`<option value="${x}">`).join('');
+  const outSel=$('tpl_out'); if(outSel){ const v=outSel.value; outSel.innerHTML='<option value="">— তৈরি প্রোডাক্ট বাছুন —</option>'+BIZ[CURRENT_BIZ].products.map(p=>`<option value="${p}">${p}</option>`).join(''); outSel.value=v; }
+  const prSel=$('pr_tpl'); if(prSel){ const v=prSel.value; prSel.innerHTML='<option value="">— বাছুন —</option>'+PROD_TPL.map(t=>`<option value="${t.id}">${t.name||t.output_product}</option>`).join(''); prSel.value=v; }
+  if($('tpl_items')&&!$('tpl_items').children.length) tplAddItem();
+  ['pr_date','mat_date'].forEach(id=>{ if($(id)&&!$(id).value) $(id).value=todayStr(); });
+  renderMatStock(); renderMatIn(); renderTplList(); renderProdRuns(); prodPreview();
+}
+function renderMatStock(){ const box=$('matStockList'); if(!box) return;
+  const names=matNames(); if(!names.length){ box.innerHTML='<div class="empty">এখনো কোনো কাঁচামাল নেই।</div>'; return; }
+  box.innerHTML=names.map(nm=>{ const cur=matCurrent(nm), avg=matAvgCost(nm); return `<div class="item"><div>
+      <div class="t">${nm}</div><div class="m">গড় দাম ${money(avg)} · মূল্য ${money(cur*avg)}</div>
+    </div><div style="text-align:right"><div class="amt ${cur<0?'neg':''}">${cur} একক</div></div></div>`; }).join('');
+}
+function renderMatIn(){ const box=$('matInList'); if(!box) return;
+  if(!PROD_MAT.length){ box.innerHTML='<div class="empty">এখনো কোনো এন্ট্রি নেই।</div>'; return; }
+  box.innerHTML=PROD_MAT.slice(0,20).map(m=>`<div class="item"><div>
+      <div class="t">${m.name} · ${n(m.qty)} একক</div>
+      <div class="m">${niceDate(m.mat_date)} · প্রতি একক ${money(n(m.unit_cost))}${m.note?' · '+m.note:''}</div>
+    </div><div style="text-align:right;white-space:nowrap">
+      <div class="amt">${money(n(m.qty)*n(m.unit_cost))}</div>
+      <button class="del" data-t="prod_materials" data-id="${m.id}">মুছুন</button>
+    </div></div>`).join('');
+}
+function renderTplList(){ const box=$('tplList'); if(!box) return;
+  if(!PROD_TPL.length){ box.innerHTML='<div class="empty">এখনো কোনো টেমপ্লেট নেই।</div>'; return; }
+  box.innerHTML=PROD_TPL.map(t=>{ const items=(t.items||[]).map(it=>`${it.name}×${it.qty}`).join(', ');
+    return `<div class="item"><div>
+      <div class="t">${t.output_product}</div>
+      <div class="m">${items||'উপকরণ নেই'}</div>
+      <div class="m">প্রতি কম্বোর খরচ ≈ ${money(templateUnitCost(t))}</div>
+    </div><div style="text-align:right"><button class="del" data-t="prod_templates" data-id="${t.id}">মুছুন</button></div></div>`; }).join('');
+}
+function renderProdRuns(){ const box=$('prodRunList'); if(!box) return;
+  if(!PROD_RUN.length){ box.innerHTML='<div class="empty">এখনো কোনো প্রোডাকশন হয়নি।</div>'; return; }
+  box.innerHTML=PROD_RUN.slice(0,20).map(r=>`<div class="item"><div>
+      <div class="t">${r.output_product} · ${n(r.qty)} পিস</div>
+      <div class="m">${niceDate(r.run_date)} · প্রতি পিস খরচ ${money(n(r.unit_cost))}${r.note?' · '+r.note:''}</div>
+      <div class="m">ব্যবহৃত: ${(r.items||[]).map(it=>it.name+'×'+n(it.total)).join(', ')||'—'}</div>
+    </div><div style="text-align:right;white-space:nowrap">
+      <div class="amt">${money(n(r.total_cost))}</div>
+      <button class="del-prodrun" data-id="${r.id}">বাতিল</button>
+    </div></div>`).join('');
+}
+function prodPreview(){ const box=$('pr_preview'); if(!box) return;
+  const tpl=PROD_TPL.find(t=>String(t.id)===String($('pr_tpl')?$('pr_tpl').value:'')); const qty=parseInt($('pr_qty')?$('pr_qty').value:'')||0;
+  if(!tpl||!qty){ box.innerHTML=''; return; }
+  const perUnit=templateUnitCost(tpl);
+  const rows=(tpl.items||[]).map(it=>{ const need=n(it.qty)*qty; const have=it.kind==='raw'?matCurrent(it.name):((stockByProduct().rows.find(x=>x.product===it.name)||{cur:0}).cur); const short=have<need;
+    return `<div style="display:flex;justify-content:space-between;font-size:13px;margin:3px 0;${short?'color:var(--loss)':''}"><span>${it.name} (${it.kind==='raw'?'কাঁচামাল':'প্রোডাক্ট'})</span><span>লাগবে ${need} · আছে ${have}${short?' ⚠️':''}</span></div>`; }).join('');
+  box.innerHTML=`<div class="infobar" style="margin:10px 0"><b>${tpl.output_product}</b> — ${qty} পিস বানালে যা কমবে:<div style="margin-top:6px">${rows}</div><div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">প্রতি পিস খরচ <b>${money(perUnit)}</b> · মোট খরচ <b>${money(perUnit*qty)}</b></div></div>`;
+}
+
 function renderCash(){
   if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
   const accs=['Bank','bKash','Cash'];
@@ -2335,7 +2512,7 @@ if($('zcConfirm')) $('zcConfirm').onclick=async()=>{
   toast('জোন চেঞ্জ সম্পন্ন ✓'); await loadAll();
 };
 
-function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderCash(); renderCashIn(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
+function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
 
 /* ---------- অ্যাডমিন: অ্যাক্সেস টগল ---------- */
 document.addEventListener('click',async(ev)=>{
@@ -2446,6 +2623,85 @@ $('st_save').onclick=async()=>{
   ['st_qty','st_cost','st_note','st_color','st_colorM'].forEach(id=>{const el=$(id);if(el)el.value='';}); if($('st_colorMF'))$('st_colorMF').style.display='none';
   toast('স্টক যোগ হয়েছে ✓'); await loadAll();
 };
+
+/* ---------- প্রোডাকশন হাউস: wiring ও সেভ ---------- */
+document.querySelectorAll('#stkSubnav .subbtn').forEach(b=>{ b.onclick=()=>{
+  document.querySelectorAll('#stkSubnav .subbtn').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('#panel-stock > .subpanel').forEach(p=>p.classList.toggle('active',p.dataset.sub===b.dataset.sub));
+  if(b.dataset.sub==='prod') renderProduction();
+}; });
+document.querySelectorAll('#prodSubnav .subbtn').forEach(b=>{ b.onclick=()=>{
+  document.querySelectorAll('#prodSubnav .subbtn').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('#panel-stock .psubpanel').forEach(p=>p.classList.toggle('active',p.dataset.psub===b.dataset.psub));
+}; });
+if($('tpl_additem')) $('tpl_additem').onclick=()=>tplAddItem();
+if($('tpl_items')){
+  $('tpl_items').addEventListener('input',tplCostPreview);
+  $('tpl_items').addEventListener('click',e=>{ const d=e.target.closest('.ti-del'); if(!d) return; const rows=document.querySelectorAll('#tpl_items .tpl-itemrow'); if(rows.length>1) d.closest('.tpl-itemrow').remove(); tplCostPreview(); });
+}
+{ const a=$('pr_tpl'); if(a) a.addEventListener('change',prodPreview); const c=$('pr_qty'); if(c) c.addEventListener('input',prodPreview); }
+
+if($('mat_save')) $('mat_save').onclick=async()=>{
+  const b=$('mat_save');
+  const rec={ mat_date:$('mat_date').value, name:$('mat_name').value.trim(), qty:n($('mat_qty').value), unit_cost:n($('mat_cost').value), note:$('mat_note').value.trim()||null, business:CURRENT_BIZ, created_by:CURRENT_USER?.id||null };
+  if(!rec.mat_date||!rec.name||!rec.qty){ toast('তারিখ, নাম ও পরিমাণ দিন',true); return; }
+  b.disabled=true; const {error}=await db.from('prod_materials').insert(rec); b.disabled=false;
+  if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
+  ['mat_name','mat_qty','mat_cost','mat_note'].forEach(id=>{const el=$(id);if(el)el.value='';});
+  toast('কাঁচামাল যোগ হয়েছে ✓'); await loadAll();
+};
+
+if($('tpl_save')) $('tpl_save').onclick=async()=>{
+  const b=$('tpl_save');
+  const out=($('tpl_outM').value.trim())||$('tpl_out').value;
+  const items=readTplItems();
+  if(!out){ toast('তৈরি প্রোডাক্টের নাম দিন',true); return; }
+  if(!items.length){ toast('অন্তত একটা উপকরণ দিন',true); return; }
+  b.disabled=true; const {error}=await db.from('prod_templates').insert({ name:out, output_product:out, items, business:CURRENT_BIZ }); b.disabled=false;
+  if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
+  $('tpl_outM').value=''; $('tpl_items').innerHTML=''; tplAddItem();
+  toast('টেমপ্লেট সেভ হয়েছে ✓'); await loadAll();
+};
+
+if($('pr_save')) $('pr_save').onclick=async()=>{
+  const b=$('pr_save');
+  const tpl=PROD_TPL.find(t=>String(t.id)===String($('pr_tpl').value));
+  const qty=parseInt($('pr_qty').value)||0;
+  if(!tpl){ toast('টেমপ্লেট বাছুন',true); return; }
+  if(!qty){ toast('কয়টা বানানো হয়েছে লিখুন',true); return; }
+  const date=$('pr_date').value||todayStr();
+  const perUnit=templateUnitCost(tpl), total=perUnit*qty;
+  const consumed=(tpl.items||[]).map(it=>({ kind:it.kind, name:it.name, perUnit:n(it.qty), total:n(it.qty)*qty, unit_cost:Math.round(itemUnitCost(it)*100)/100 }));
+  b.disabled=true;
+  try{
+    const stockIds=[];
+    const {data:fin,error:e1}=await db.from('hisab_stock').insert({ stock_date:date, product:tpl.output_product, qty:qty, unit_cost:Math.round(perUnit*100)/100, note:'প্রোডাকশন: '+(tpl.name||tpl.output_product), business:CURRENT_BIZ, created_by:CURRENT_USER?.id||null }).select().single();
+    if(e1||!fin) throw (e1||new Error('finished'));
+    stockIds.push(fin.id);
+    for(const it of consumed.filter(x=>x.kind==='product')){
+      const {data:neg,error:e2}=await db.from('hisab_stock').insert({ stock_date:date, product:it.name, qty:-(it.total), unit_cost:it.unit_cost, note:'প্রোডাকশনে ব্যবহৃত: '+tpl.output_product, business:CURRENT_BIZ, created_by:CURRENT_USER?.id||null }).select().single();
+      if(e2||!neg) throw (e2||new Error('consume'));
+      stockIds.push(neg.id);
+    }
+    const {error:e3}=await db.from('prod_runs').insert({ template_id:tpl.id, template_name:tpl.name||tpl.output_product, output_product:tpl.output_product, qty, unit_cost:Math.round(perUnit*100)/100, total_cost:Math.round(total*100)/100, items:consumed, stock_ids:stockIds, run_date:date, note:$('pr_note').value.trim()||null, business:CURRENT_BIZ, created_by:CURRENT_USER?.id||null });
+    if(e3) throw e3;
+    toast(qty+' পিস '+tpl.output_product+' প্রোডাকশন হয়েছে ✓');
+    $('pr_note').value=''; $('pr_qty').value='1';
+    await loadAll();
+  }catch(err){ toast('সমস্যা: '+(err.message||''),true); }
+  b.disabled=false;
+};
+
+// প্রোডাকশন রান বাতিল — তৈরি কম্বো স্টক থেকে বাদ, কাঁচামাল ফেরত
+document.addEventListener('click',async(ev)=>{
+  const b=ev.target.closest('.del-prodrun'); if(!b) return;
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  if(!confirm('এই প্রোডাকশন বাতিল করলে তৈরি কম্বো স্টক থেকে বাদ যাবে ও কাঁচামাল ফেরত আসবে। নিশ্চিত?')) return;
+  const run=PROD_RUN.find(r=>String(r.id)===String(b.dataset.id)); if(!run) return;
+  for(const sid of (run.stock_ids||[])){ await db.from('hisab_stock').delete().eq('id',sid); }
+  await db.from('prod_runs').delete().eq('id',run.id);
+  toast('প্রোডাকশন বাতিল হয়েছে ✓'); await loadAll();
+});
 
 /* ---------- সেভ: টাকা যোগ (ক্যাশ) ---------- */
 $('ci_save').onclick=async()=>{
