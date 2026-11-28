@@ -656,6 +656,11 @@
 
   <!-- ============ CASH ============ -->
   <section class="panel" id="panel-cash">
+    <div class="subnav" id="cashSubnav">
+      <button class="subbtn active" data-sub="cash">💰 ক্যাশ</button>
+      <button class="subbtn" data-sub="bank" id="bankSubBtn">🏦 ব্যাংক অটো</button>
+    </div>
+    <div class="subpanel active" data-sub="cash">
     <div class="card">
       <h2>একাউন্ট ব্যালেন্স<span class="sub">এই মুহূর্তে হাতে কত টাকা</span></h2>
       <div class="summary" style="margin-top:6px">
@@ -678,6 +683,37 @@
     <div class="card"><h2>সাম্প্রতিক টাকা যোগ</h2>
       <div class="field"><label>তারিখ বাছুন (খালি রাখলে সাম্প্রতিক ২০টি)</label><input type="date" id="cashInDate"></div>
       <div class="list" id="cashInList"><div class="empty">লোড হচ্ছে…</div></div></div>
+    </div><!-- /cash subpanel -->
+
+    <!-- ===== ব্যাংক অটো (SMS থেকে লেনদেন) ===== -->
+    <div class="subpanel" data-sub="bank">
+      <div class="card">
+        <h2>অপেক্ষমাণ লেনদেন <span class="sub">ব্যাংকের SMS থেকে আসা — দেখে এক ক্লিকে ক্যাশে বা খরচে তুলুন</span></h2>
+        <div class="list" id="bankPendList"><div class="empty">লোড হচ্ছে…</div></div>
+      </div>
+      <div class="card">
+        <h2>ব্যাংক একাউন্ট <span class="sub">কোন একাউন্টে কত আছে — সর্বশেষ SMS-এর ব্যালেন্স অনুযায়ী</span></h2>
+        <div class="list" id="bankAccList"><div class="empty">লোড হচ্ছে…</div></div>
+        <div class="grid" style="margin-top:12px">
+          <div class="field"><label>ব্যাংক</label><input type="text" id="ba_bank" list="baBanks" placeholder="EBL / DBBL" autocomplete="off"><datalist id="baBanks"><option value="EBL"><option value="DBBL"><option value="bKash"></datalist></div>
+          <div class="field"><label>ডাকনাম</label><input type="text" id="ba_nick" placeholder="যেমন: EBL Aqua" autocomplete="off"></div>
+        </div>
+        <div class="grid">
+          <div class="field"><label>একাউন্ট নম্বরের শেষ ৪ সংখ্যা</label><input type="text" id="ba_last4" maxlength="4" inputmode="numeric" placeholder="যেমন: 0343" autocomplete="off"></div>
+          <div class="field"><label>কোন ব্যবসার</label><select id="ba_biz"><option value="aqua">Aqua Purify BD</option><option value="redbox">Redbox</option><option value="yeaqqen">YAQQEN</option></select></div>
+        </div>
+        <button class="btn" id="ba_save">একাউন্ট যোগ করুন</button>
+      </div>
+      <div class="card">
+        <h2>SMS হাতে বসান / টেস্ট <span class="sub">ব্যাংকের SMS কপি করে এখানে পেস্ট করলেও অপেক্ষমাণ তালিকায় যাবে</span></h2>
+        <div class="field"><textarea id="bk_test" rows="3" placeholder="ব্যাংকের SMS এখানে পেস্ট করুন"></textarea></div>
+        <button class="btn ghost" id="bk_testSend">তালিকায় পাঠান</button>
+      </div>
+      <div class="card">
+        <h2>iPhone কানেকশন <span class="sub">Shortcuts অটোমেশনে এই তিনটা তথ্য লাগবে</span></h2>
+        <div id="bankSetupBox"></div>
+      </div>
+    </div><!-- /bank subpanel -->
   </section>
 
   <!-- ============ SALARY ============ -->
@@ -1234,6 +1270,7 @@ let ALL_SALES=[], ALL_RETURNS=[], ALL_EXPENSES=[], ALL_STOCK=[], ALL_CASHIN=[], 
 let SALES=[], RETURNS=[], EXPENSES=[], STOCK=[], CASHIN=[], ZONE=[], PROFILES=[], DELREQS=[], EDITREQS=[], EMPLOYEES=[], SALARY=[], CCORDERS=[], ATTEND=[], ADVANCES=[], CC_ITEMS=[], CC_COMM=[];
 let APP_SETTINGS={};
 let ALL_PROD_MAT=[], ALL_PROD_TPL=[], ALL_PROD_RUN=[], PROD_MAT=[], PROD_TPL=[], PROD_RUN=[];
+let BANK_ACC=[], BANK_INBOX=[];
 
 function applyBizFilter(){
   SALES   = ALL_SALES.filter(x=>bizOf(x)===CURRENT_BIZ);
@@ -1288,12 +1325,16 @@ async function loadAll(){
       CC_ITEMS = ccit.error ? [] : (ccit.data||[]);
       CC_COMM = ccm.error ? [] : (ccm.data||[]);
       APP_SETTINGS={}; if(!setg.error) (setg.data||[]).forEach(r=>APP_SETTINGS[r.skey]=r.sval);
+      { const [ba,bi]=await Promise.all([
+          db.from('bank_accounts').select('*').order('id',{ascending:true}),
+          db.from('bank_inbox').select('*').order('id',{ascending:false}).limit(400) ]);
+        BANK_ACC = ba.error ? [] : (ba.data||[]); BANK_INBOX = bi.error ? [] : (bi.data||[]); }
     } else if(CURRENT_PROFILE && CURRENT_PROFILE.cc_role && CURRENT_PROFILE.cc_role!=='none'){
       // কল সেন্টার এজেন্ট (non-admin) — শুধু এজেন্ট ফিচারের ডেটা
       const [cc,ccit,setg,pr,att,ccm]=await Promise.all([
         db.from('cc_orders').select('*').order('confirm_date',{ascending:false}),
         db.from('cc_order_items').select('*'),
-        db.from('app_settings').select('*'),
+        db.from('app_settings').select('*').in('skey',['comm_rate','bonus_amt','shift_in','shift_out','grace']),
         db.from('profiles').select('id,name,email,cc_role,role'),
         db.from('hisab_attendance').select('*'),
         db.from('cc_commission').select('*'),
@@ -2512,7 +2553,7 @@ if($('zcConfirm')) $('zcConfirm').onclick=async()=>{
   toast('জোন চেঞ্জ সম্পন্ন ✓'); await loadAll();
 };
 
-function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
+function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderBank(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
 
 /* ---------- অ্যাডমিন: অ্যাক্সেস টগল ---------- */
 document.addEventListener('click',async(ev)=>{
@@ -2702,6 +2743,174 @@ document.addEventListener('click',async(ev)=>{
   await db.from('prod_runs').delete().eq('id',run.id);
   toast('প্রোডাকশন বাতিল হয়েছে ✓'); await loadAll();
 });
+
+/* ================= ব্যাংক অটো (SMS → অপেক্ষমাণ লেনদেন) ================= */
+const escH = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ব্যাংকের SMS থেকে টাকা, দিক (জমা/খরচ), ব্যালেন্স ও একাউন্ট বের করা
+function parseBankSms(raw){
+  const t=String(raw||'');
+  const num=x=>parseFloat(String(x).replace(/,/g,''));
+  const N='(\\d[\\d,]*(?:\\.\\d+)?)';
+  const amts=[]; const re=new RegExp('(?:BDT|Tk\\.?|৳)\\s*'+N+'|'+N+'\\s*(?:BDT|Tk\\b|৳)','gi'); let m;
+  while((m=re.exec(t))){ const v=num(m[1]||m[2]); if(!isNaN(v)) amts.push({v,i:m.index}); }
+  let balance=null, balIdx=-1;
+  const bm=new RegExp('bal(?:ance)?\\D{0,20}?'+N,'i').exec(t) || new RegExp('avail(?:able)?\\D{0,25}?'+N,'i').exec(t);
+  if(bm){ balance=num(bm[1]); balIdx=bm.index; }
+  let amount=null;
+  const cand=amts.filter(a=> balIdx<0 || a.i<balIdx);
+  if(cand.length) amount=cand[0].v; else if(amts.length && balance==null) amount=amts[0].v;
+  const crI=t.search(/credited|credit(?!\s*card)|deposit|received|\bcr\b|refund/i);
+  const drI=t.search(/debited|debit(?!\s*card)|withdraw|purchase|payment|paid|transfer|\bdr\b|spent|charged/i);
+  let direction=null;
+  if(crI>=0 && (drI<0 || crI<drI)) direction='in'; else if(drI>=0) direction='out';
+  // SMS-এ একাধিক নম্বর থাকতে পারে (কার্ড + একাউন্ট) — যেটা যোগ করা একাউন্টের সাথে মেলে সেটা নেওয়া হয়
+  let digits='', acc=null;
+  for(const am of t.matchAll(/(?:a\/c|acc(?:ount)?|\bac\b|card)\D{0,12}?(\d[\d*xX.\-]{2,}\d)/gi)){
+    const dg=am[1].replace(/[^0-9]/g,''); if(!digits) digits=dg;
+    const hit=BANK_ACC.find(a=>a.last4 && dg.endsWith(String(a.last4)));
+    if(hit){ acc=hit; digits=dg; break; }
+  }
+  return {amount, balance, direction, digits, account:acc};
+}
+const bankPending = () => BANK_INBOX.filter(x=>(x.status||'pending')==='pending');
+const bankDateOf = x => (x.created_at?new Date(x.created_at):new Date()).toLocaleDateString('en-CA');
+function bankLatestBalance(accId){
+  for(const x of BANK_INBOX){ const p=parseBankSms(x.raw);
+    const match=(x.account_id && String(x.account_id)===String(accId)) || (p.account && String(p.account.id)===String(accId));
+    if(match && p.balance!=null) return {bal:p.balance, at:x.created_at}; }
+  return null;
+}
+function renderBank(){
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  const pn=bankPending().length; const sb=$('bankSubBtn'); if(sb) sb.textContent='🏦 ব্যাংক অটো'+(pn?' ('+pn+')':'');
+  renderBankPending(); renderBankAccounts(); renderBankSetup();
+}
+function renderBankPending(){
+  const box=$('bankPendList'); if(!box) return;
+  const pend=bankPending();
+  if(!pend.length){ box.innerHTML='<div class="empty">কোনো অপেক্ষমাণ লেনদেন নেই।</div>'; return; }
+  const accOpts=sel=>'<option value="">— একাউন্ট —</option>'+BANK_ACC.map(a=>`<option value="${a.id}" ${sel&&sel.id===a.id?'selected':''}>${escH(a.nickname||a.bank)} ··${escH(a.last4||'')}</option>`).join('');
+  const bizOpts=sel=>Object.keys(BIZ).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${BIZ[k].label}</option>`).join('');
+  box.innerHTML=pend.map(x=>{
+    const p=parseBankSms(x.raw); const dir=p.direction||'out';
+    const biz=(p.account&&p.account.business)||CURRENT_BIZ;
+    const tm=x.created_at?new Date(x.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
+    const badge = p.amount==null ? '<span class="badge" style="background:#eef1f3;color:#5b7075">অচেনা SMS</span>'
+      : p.direction==='in' ? '<span class="badge oh">টাকা জমা</span>' : p.direction==='out' ? '<span class="badge ot">টাকা খরচ</span>' : '<span class="badge" style="background:#fff4e0;color:#9a6a00">ধরন বাছুন</span>';
+    return `<div class="bkitem" data-id="${x.id}" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+        <div>${badge} <b style="font-size:16px">${p.amount!=null?money(p.amount):''}</b>${p.balance!=null?` <span class="m">· ব্যালেন্স ${money(p.balance)}</span>`:''}</div>
+        <div class="m">${niceDate(bankDateOf(x))} ${tm}${x.sender?' · '+escH(x.sender):''}</div>
+      </div>
+      <div class="m" style="margin:6px 0 10px;white-space:pre-wrap;word-break:break-word">${escH(x.raw)}</div>
+      <div class="grid">
+        <div class="field"><label>ধরন</label><select class="bk-dir"><option value="in" ${dir==='in'?'selected':''}>টাকা জমা → ক্যাশে যোগ</option><option value="out" ${dir==='out'?'selected':''}>টাকা খরচ → খরচে তুলুন</option></select></div>
+        <div class="field"><label>টাকা ৳</label><input type="number" class="bk-amt" min="0" step="0.01" value="${p.amount!=null?p.amount:''}"></div>
+      </div>
+      <div class="grid">
+        <div class="field"><label>একাউন্ট</label><select class="bk-acc">${accOpts(p.account)}</select></div>
+        <div class="field"><label>ব্যবসা</label><select class="bk-biz">${bizOpts(biz)}</select></div>
+      </div>
+      <div class="grid bk-outrow" style="${dir==='out'?'':'display:none'}">
+        <div class="field"><label>খরচের ধরন</label><select class="bk-kind"><option value="overhead">মাসিক overhead</option><option value="ad">Ad খরচ / ডলার কস্ট</option><option value="onetime">এককালীন বড় খরচ</option></select></div>
+        <div class="field"><label>খরচের নাম</label><input type="text" class="bk-cat" list="catList" placeholder="যেমন: Rent / Salary"></div>
+      </div>
+      <div class="field"><label>নোট (ঐচ্ছিক)</label><input type="text" class="bk-note" placeholder="যেমন: Steadfast পেমেন্ট"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn bk-ok" type="button" style="width:auto;flex:1">হিসাবে তুলুন</button>
+        <button class="btn ghost bk-skip" type="button" style="width:auto">বাদ দিন</button>
+      </div></div>`;
+  }).join('');
+}
+function renderBankAccounts(){
+  const box=$('bankAccList'); if(!box) return;
+  if(!BANK_ACC.length){ box.innerHTML='<div class="empty">এখনো কোনো একাউন্ট যোগ করা হয়নি।</div>'; return; }
+  box.innerHTML=BANK_ACC.map(a=>{ const lb=bankLatestBalance(a.id);
+    return `<div class="item"><div>
+      <div class="t">${escH(a.nickname||a.bank)} <span class="m">· ${escH(a.bank||'')} ··${escH(a.last4||'')}</span></div>
+      <div class="m">${BIZ[a.business]?BIZ[a.business].label:''}${lb?' · সর্বশেষ SMS '+niceDate(new Date(lb.at).toLocaleDateString('en-CA')):' · এখনো ব্যালেন্সসহ SMS আসেনি'}</div>
+    </div><div style="text-align:right;white-space:nowrap">
+      <div class="amt">${lb?money(lb.bal):'—'}</div>
+      <button class="del" data-t="bank_accounts" data-id="${a.id}">মুছুন</button>
+    </div></div>`; }).join('');
+}
+function renderBankSetup(){
+  const box=$('bankSetupBox'); if(!box) return;
+  const tok=(APP_SETTINGS.sms_token||'').trim();
+  if(!tok){ box.innerHTML='<div class="m" style="margin-bottom:10px">এখনো কানেকশন কোড তৈরি হয়নি। একবার তৈরি করলে iPhone-এর Shortcuts-এ বসাতে হবে।</div><button class="btn" id="bk_gen" type="button">কানেকশন কোড তৈরি করুন</button>'; return; }
+  const row=(label,val)=>`<div class="field"><label>${label}</label><input type="text" readonly class="bk-copy" value="${escH(val)}"></div>`;
+  box.innerHTML=row('URL', SB_URL+'/rest/v1/rpc/bank_sms_in')+row('Header: apikey', SB_KEY)+row('p_token (কানেকশন কোড)', tok)
+    +'<div class="m">বক্সে ক্লিক করলে পুরো লেখা সিলেক্ট হবে, তারপর কপি করুন। কানেকশন কোড কাউকে দেবেন না।</div>';
+}
+async function bankConfirm(item){
+  const id=item.dataset.id; const x=BANK_INBOX.find(r=>String(r.id)===String(id)); if(!x) return;
+  const dir=item.querySelector('.bk-dir').value, amt=n(item.querySelector('.bk-amt').value);
+  const accId=item.querySelector('.bk-acc').value||null, biz=item.querySelector('.bk-biz').value;
+  const note=item.querySelector('.bk-note').value.trim();
+  if(!amt){ toast('টাকার অঙ্ক দিন',true); return; }
+  const acc=BANK_ACC.find(a=>String(a.id)===String(accId)); const tag=acc?(acc.nickname||acc.bank):'ব্যাংক';
+  const d=bankDateOf(x); let table, rec;
+  if(dir==='in'){ table='hisab_cashin';
+    rec={ cash_date:d, account:'Bank', amount:amt, note:(note||'ব্যাংকে জমা')+' · '+tag, business:biz, bank_account_id:accId?Number(accId):null, created_by:CURRENT_USER?.id||null };
+  } else { table='hisab_expenses';
+    rec={ expense_date:d, category:item.querySelector('.bk-cat').value.trim()||'ব্যাংক খরচ', amount:amt, kind:item.querySelector('.bk-kind').value,
+      note:(note?note+' · ':'')+tag, account:'Bank', business:biz, bank_account_id:accId?Number(accId):null, created_by:CURRENT_USER?.id||null };
+  }
+  const btn=item.querySelector('.bk-ok'); btn.disabled=true;
+  const {data,error}=await db.from(table).insert(rec).select().single();
+  if(error||!data){ btn.disabled=false; toast('সেভ হয়নি: '+((error&&error.message)||''),true); return; }
+  const {error:e2}=await db.from('bank_inbox').update({ status:'done', amount:amt, direction:dir, account_id:accId?Number(accId):null,
+    linked_table:table, linked_id:data.id, done_by:CURRENT_USER?.id||null, done_at:new Date().toISOString() }).eq('id',id);
+  if(e2){ toast('হিসাবে উঠেছে, কিন্তু তালিকা আপডেট হয়নি: '+(e2.message||''),true); }
+  else toast(dir==='in'?'ক্যাশে যোগ হয়েছে ✓':'খরচে উঠেছে ✓');
+  await loadAll();
+}
+// wiring
+document.querySelectorAll('#cashSubnav .subbtn').forEach(b=>{ b.onclick=()=>{
+  document.querySelectorAll('#cashSubnav .subbtn').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('#panel-cash > .subpanel').forEach(p=>p.classList.toggle('active',p.dataset.sub===b.dataset.sub));
+}; });
+if($('bankPendList')){
+  $('bankPendList').addEventListener('change',e=>{ const s=e.target.closest('.bk-dir'); if(!s) return;
+    const row=s.closest('.bkitem').querySelector('.bk-outrow'); if(row) row.style.display = s.value==='out' ? '' : 'none'; });
+  $('bankPendList').addEventListener('click',async e=>{
+    const item=e.target.closest('.bkitem'); if(!item) return;
+    if(e.target.closest('.bk-ok')){ await bankConfirm(item); return; }
+    if(e.target.closest('.bk-skip')){
+      const {error}=await db.from('bank_inbox').update({status:'ignored',done_by:CURRENT_USER?.id||null,done_at:new Date().toISOString()}).eq('id',item.dataset.id);
+      if(error){ toast('হয়নি: '+(error.message||''),true); return; }
+      toast('বাদ দেওয়া হয়েছে'); await loadAll(); }
+  });
+}
+if($('bankSetupBox')) $('bankSetupBox').addEventListener('click',async e=>{
+  const c=e.target.closest('.bk-copy'); if(c){ c.select(); return; }
+  if(e.target.closest('#bk_gen')){
+    const a=new Uint8Array(16); crypto.getRandomValues(a); const tok=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const {error}=await db.from('app_settings').upsert([{skey:'sms_token',sval:tok}],{onConflict:'skey'});
+    if(error){ toast('হয়নি: '+(error.message||''),true); return; }
+    toast('কানেকশন কোড তৈরি হয়েছে ✓'); await loadAll(); }
+});
+if($('ba_save')) $('ba_save').onclick=async()=>{
+  const b=$('ba_save');
+  const rec={ bank:$('ba_bank').value.trim(), nickname:$('ba_nick').value.trim()||null, last4:$('ba_last4').value.replace(/\D/g,'').slice(-4), business:$('ba_biz').value };
+  if(!rec.bank||rec.last4.length<3){ toast('ব্যাংকের নাম ও শেষ ৪ সংখ্যা দিন',true); return; }
+  b.disabled=true; const {error}=await db.from('bank_accounts').insert(rec); b.disabled=false;
+  if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
+  ['ba_bank','ba_nick','ba_last4'].forEach(id=>$(id).value='');
+  toast('একাউন্ট যোগ হয়েছে ✓'); await loadAll();
+};
+if($('bk_testSend')) $('bk_testSend').onclick=async()=>{
+  const b=$('bk_testSend'); const text=$('bk_test').value.trim();
+  if(text.length<8){ toast('SMS-এর লেখা পেস্ট করুন',true); return; }
+  if(/otp|one[ -]?time|password|passcode|verification code|security code/i.test(text)){ toast('OTP-র SMS এখানে দেবেন না',true); return; }
+  b.disabled=true; let err=null;
+  const tok=(APP_SETTINGS.sms_token||'').trim();
+  if(tok){ const {data,error}=await db.rpc('bank_sms_in',{p_token:tok,p_text:text,p_sender:'হাতে বসানো'}); err=error||((data&&data.ok===false)?{message:data.error}:null); }
+  else { const {error}=await db.from('bank_inbox').insert({raw:text,sender:'হাতে বসানো',source:'manual'}); err=error; }
+  b.disabled=false;
+  if(err){ toast('হয়নি: '+(err.message||''),true); return; }
+  $('bk_test').value=''; toast('অপেক্ষমাণ তালিকায় গেছে ✓'); await loadAll();
+};
 
 /* ---------- সেভ: টাকা যোগ (ক্যাশ) ---------- */
 $('ci_save').onclick=async()=>{
