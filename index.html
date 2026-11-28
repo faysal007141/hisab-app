@@ -409,6 +409,7 @@
     </div>
     <div id="dashCards"></div>
     <div id="dashBalance"></div>
+    <div class="card" id="courierCard" style="display:none"></div>
     <div class="card"><h2>বিক্রি ও লাভের ট্রেন্ড <span class="sub">দৈনিক</span></h2><div id="dashChart"><div class="empty">লোড হচ্ছে…</div></div></div>
     <div class="grid">
       <div class="card"><h2>খরচের খাত</h2><div id="dashExpBreak"></div></div>
@@ -1271,6 +1272,7 @@ let SALES=[], RETURNS=[], EXPENSES=[], STOCK=[], CASHIN=[], ZONE=[], PROFILES=[]
 let APP_SETTINGS={};
 let ALL_PROD_MAT=[], ALL_PROD_TPL=[], ALL_PROD_RUN=[], PROD_MAT=[], PROD_TPL=[], PROD_RUN=[];
 let BANK_ACC=[], BANK_INBOX=[];
+let COURIER_BAL=[], COURIER_KEYS=[], COURIER_LAST_AUTO=0;
 
 function applyBizFilter(){
   SALES   = ALL_SALES.filter(x=>bizOf(x)===CURRENT_BIZ);
@@ -1329,6 +1331,8 @@ async function loadAll(){
           db.from('bank_accounts').select('*').order('id',{ascending:true}),
           db.from('bank_inbox').select('*').order('id',{ascending:false}).limit(400) ]);
         BANK_ACC = ba.error ? [] : (ba.data||[]); BANK_INBOX = bi.error ? [] : (bi.data||[]); }
+      { const [cb,ck]=await Promise.all([ db.from('courier_balance').select('*'), db.rpc('courier_key_status') ]);
+        COURIER_BAL = cb.error ? [] : (cb.data||[]); COURIER_KEYS = ck.error ? [] : (ck.data||[]); }
     } else if(CURRENT_PROFILE && CURRENT_PROFILE.cc_role && CURRENT_PROFILE.cc_role!=='none'){
       // কল সেন্টার এজেন্ট (non-admin) — শুধু এজেন্ট ফিচারের ডেটা
       const [cc,ccit,setg,pr,att,ccm]=await Promise.all([
@@ -2553,7 +2557,7 @@ if($('zcConfirm')) $('zcConfirm').onclick=async()=>{
   toast('জোন চেঞ্জ সম্পন্ন ✓'); await loadAll();
 };
 
-function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderBank(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
+function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderBank(); renderCourier(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
 
 /* ---------- অ্যাডমিন: অ্যাক্সেস টগল ---------- */
 document.addEventListener('click',async(ev)=>{
@@ -2911,6 +2915,113 @@ if($('bk_testSend')) $('bk_testSend').onclick=async()=>{
   if(err){ toast('হয়নি: '+(err.message||''),true); return; }
   $('bk_test').value=''; toast('অপেক্ষমাণ তালিকায় গেছে ✓'); await loadAll();
 };
+
+/* ---------- কুরিয়ার ব্যালেন্স (ড্যাশবোর্ড) ---------- */
+const COURIER_BIZ=['aqua','redbox','yeaqqen'];
+const COURIER_DEFAULT={aqua:'steadfast', redbox:'steadfast', yeaqqen:'pathao'};
+const COURIER_NAME={steadfast:'Steadfast', pathao:'Pathao', other:'অন্য কুরিয়ার'};
+function courierKeyOf(b){ return COURIER_KEYS.find(k=>k.business===b)||null; }
+function courierProvOf(b){ const k=courierKeyOf(b); return (k&&k.provider)||COURIER_DEFAULT[b]||'other'; }
+function courierIsAuto(b){ const k=courierKeyOf(b); return !!(k && k.provider==='steadfast' && k.has_key); }
+function courierBalOf(b){ return COURIER_BAL.find(x=>x.business===b)||null; }
+function courierAgo(ts){
+  if(!ts) return 'এখনো আপডেট হয়নি';
+  const m=Math.round((Date.now()-new Date(ts).getTime())/60000);
+  if(m<1) return 'এইমাত্র আপডেট'; if(m<60) return m+' মিনিট আগে আপডেট';
+  const h=Math.round(m/60); if(h<24) return h+' ঘণ্টা আগে আপডেট';
+  return niceDate(new Date(ts).toLocaleDateString('en-CA'))+' আপডেট';
+}
+function renderCourier(){
+  const card=$('courierCard'); if(!card) return;
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')){ card.style.display='none'; card.innerHTML=''; return; }
+  card.style.display='';
+  let total=0;
+  const tiles=COURIER_BIZ.map(b=>{
+    const r=courierBalOf(b), v=r?n(r.balance):0; total+=v;
+    const auto=courierIsAuto(b), prov=COURIER_NAME[courierProvOf(b)]||'কুরিয়ার';
+    const sub=(auto?'অটো · ':'হাতে বসানো · ')+courierAgo(r&&r.updated_at);
+    const manual = auto ? '' : `<div style="display:flex;gap:6px;margin-top:8px"><input type="number" class="cr-man" data-b="${b}" placeholder="ব্যালেন্স ৳" style="padding:8px;font-size:14px"><button class="btn cr-mansave" data-b="${b}" style="width:auto;padding:8px 12px;font-size:14px">সেভ</button></div>`;
+    return `<div class="dtl"><div class="dico ic6">🚚</div><div style="min-width:0">
+      <div style="font-size:13px;color:var(--muted)">${escH(bizLabel(b))} · ${escH(prov)}</div>
+      <div style="font-size:22px;font-weight:700;color:var(--primary)">${r?money(v):'—'}</div>
+      <div style="font-size:12px;color:var(--muted)">${escH(sub)}</div>${manual}</div></div>`;
+  }).join('');
+  const setup=COURIER_BIZ.map(b=>{
+    const k=courierKeyOf(b), prov=courierProvOf(b);
+    const opt=(v,l)=>`<option value="${v}"${prov===v?' selected':''}>${l}</option>`;
+    return `<div class="crset" data-b="${b}" style="border-top:1px solid var(--line,#e5e7eb);padding-top:12px;margin-top:12px">
+      <div style="font-weight:700;margin-bottom:6px">${escH(bizLabel(b))} ${k&&k.has_key?'<span style="color:var(--profit);font-size:13px">· কী সেভ আছে ✓</span>':''}</div>
+      <div class="grid">
+        <div class="field"><label>কুরিয়ার</label><select class="cr-prov">${opt('steadfast','Steadfast (অটো)')}${opt('pathao','Pathao (হাতে বসানো)')}${opt('other','অন্য (হাতে বসানো)')}</select></div>
+        <div class="field cr-keyf"${prov==='steadfast'?'':' style="display:none"'}><label>API Key</label><input type="password" class="cr-api" autocomplete="off" placeholder="${k&&k.has_key?'সেভ আছে — বদলাতে নতুনটা দিন':'Steadfast API Key'}"></div>
+      </div>
+      <div class="field cr-keyf"${prov==='steadfast'?'':' style="display:none"'}><label>Secret Key</label><input type="password" class="cr-sec" autocomplete="off" placeholder="${k&&k.has_key?'সেভ আছে — বদলাতে নতুনটা দিন':'Steadfast Secret Key'}"></div>
+      <button class="btn ghost cr-keysave" style="margin-top:4px">সেভ করুন</button>
+    </div>`;
+  }).join('');
+  card.innerHTML=`<h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span>কুরিয়ার ব্যালেন্স <span class="sub">কুরিয়ারের কাছে জমা — এখনই তোলা যাবে</span></span>
+      <button class="btn ghost" id="cr_refresh" style="width:auto;padding:8px 14px;font-size:14px">🔄 রিফ্রেশ</button></h2>
+    ${dashGrid(tiles + dashTile('মোট কুরিয়ার ব্যালেন্স',money(total),'var(--primary)','তিন ব্যবসা মিলিয়ে','💰','ic5'))}
+    <details style="margin-top:4px"><summary style="cursor:pointer;font-weight:600;color:var(--primary)">⚙️ কুরিয়ার সেটআপ (API কী)</summary>
+      <div class="infobar" style="margin-top:10px">Steadfast-এর API Key ও Secret Key পাবেন Steadfast প্যানেল → <b>API</b> অংশে। কী ডেটাবেসের গোপন জায়গায় থাকে — অ্যাপে বা কোডে আর দেখা যায় না, কর্মচারীরাও দেখতে পায় না।</div>
+      ${setup}</details>`;
+  courierAutoMaybe();
+}
+async function courierRefresh(silent){
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  if(!COURIER_BIZ.some(courierIsAuto)){ if(!silent) toast('আগে ⚙️ কুরিয়ার সেটআপে Steadfast-এর কী বসান',true); return; }
+  const b=$('cr_refresh'); if(b){ b.disabled=true; b.textContent='⏳ আনছি…'; }
+  const {data,error}=await db.rpc('courier_refresh',{p_business:null});
+  if(error){ if(!silent) toast('আনা যায়নি: '+(error.message||''),true); }
+  else {
+    const bad=(data&&data.results||[]).filter(r=>!r.ok);
+    if(!silent){ if(bad.length) toast(bad.map(r=>bizLabel(r.business)+': '+(r.error||'সমস্যা')).join(' · '),true); else toast('কুরিয়ার ব্যালেন্স আপডেট হয়েছে ✓'); }
+    const cb=await db.from('courier_balance').select('*'); if(!cb.error) COURIER_BAL=cb.data||[];
+  }
+  renderCourier();
+}
+function courierAutoMaybe(){
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  if(Date.now()-COURIER_LAST_AUTO < 15*60000) return;
+  const stale=COURIER_BIZ.filter(courierIsAuto).some(b=>{ const r=courierBalOf(b); return !r || Date.now()-new Date(r.updated_at).getTime() > 15*60000; });
+  if(!stale) return;
+  COURIER_LAST_AUTO=Date.now(); courierRefresh(true);
+}
+if($('courierCard')){
+  $('courierCard').addEventListener('change',e=>{
+    const s=e.target.closest('.cr-prov'); if(!s) return;
+    s.closest('.crset').querySelectorAll('.cr-keyf').forEach(f=>f.style.display = s.value==='steadfast' ? '' : 'none');
+  });
+  $('courierCard').addEventListener('click',async e=>{
+    if(e.target.closest('#cr_refresh')){ COURIER_LAST_AUTO=Date.now(); await courierRefresh(false); return; }
+    const ms=e.target.closest('.cr-mansave');
+    if(ms){
+      const b=ms.dataset.b, inp=$('courierCard').querySelector(`.cr-man[data-b="${b}"]`);
+      const v=inp?inp.value.trim():''; if(v===''||isNaN(+v)){ toast('ব্যালেন্সের সংখ্যা দিন',true); return; }
+      ms.disabled=true;
+      const {error}=await db.from('courier_balance').upsert([{business:b, provider:courierProvOf(b), balance:+v, source:'manual', updated_at:new Date().toISOString(), updated_by:CURRENT_USER&&CURRENT_USER.id}],{onConflict:'business'});
+      ms.disabled=false;
+      if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
+      toast('সেভ হয়েছে ✓'); const cb=await db.from('courier_balance').select('*'); if(!cb.error) COURIER_BAL=cb.data||[]; renderCourier(); return;
+    }
+    const ks=e.target.closest('.cr-keysave');
+    if(ks){
+      const box=ks.closest('.crset'), b=box.dataset.b, prov=box.querySelector('.cr-prov').value;
+      const api=box.querySelector('.cr-api').value.trim(), sec=box.querySelector('.cr-sec').value.trim();
+      const k=courierKeyOf(b);
+      if(prov==='steadfast' && !(k&&k.has_key) && (!api||!sec)){ toast('API Key আর Secret Key দুটোই দিন',true); return; }
+      if((api&&!sec)||(!api&&sec)){ toast('API Key আর Secret Key দুটো একসাথে দিন',true); return; }
+      ks.disabled=true;
+      const {data,error}=await db.rpc('courier_save_keys',{p_business:b, p_provider:prov, p_api:api||null, p_secret:sec||null});
+      ks.disabled=false;
+      if(error||(data&&data.ok===false)){ toast('সেভ হয়নি: '+((error&&error.message)||(data&&data.error)||''),true); return; }
+      const ck=await db.rpc('courier_key_status'); if(!ck.error) COURIER_KEYS=ck.data||[];
+      toast('সেভ হয়েছে ✓');
+      if(prov==='steadfast'){ COURIER_LAST_AUTO=Date.now(); await courierRefresh(false); } else renderCourier();
+    }
+  });
+}
 
 /* ---------- সেভ: টাকা যোগ (ক্যাশ) ---------- */
 $('ci_save').onclick=async()=>{
