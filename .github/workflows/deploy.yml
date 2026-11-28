@@ -1,4 +1,4 @@
-name: Deploy to cPanel (FTP)
+name: Deploy to digigatebd.com/hisab
 
 on:
   push:
@@ -6,23 +6,15 @@ on:
   workflow_dispatch:
 
 jobs:
-  web-deploy:
+  deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Upload to hosting via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          # FTP account সরাসরি hisab ফোল্ডারে scoped (Directory: digigatebd.com/hisab)
-          server-dir: ./
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.github/**
-            README.md
-            **/*.sql
+      - name: সার্ভারকে নতুন commit টেনে নিতে বলা
+        run: |
+          for i in 1 2 3; do
+            out=$(curl -fsS --max-time 60 "https://digigatebd.com/hisab/deploy.php?sha=${GITHUB_SHA}" || true)
+            echo "$out"
+            case "$out" in ok*) exit 0;; esac
+            sleep 20
+          done
+          exit 1
