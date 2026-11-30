@@ -288,6 +288,7 @@
       <div class="tab" data-tab="expenses">💸 খরচ</div>
       <div class="tab" data-tab="stock">📦 স্টক</div>
       <div class="tab" data-tab="cash">🏦 ক্যাশ</div>
+      <div class="tab" data-tab="dues">🤝 দেনা-পাওনা</div>
       <div class="tab" data-tab="salary">👥 বেতন</div>
       <div class="tab" data-tab="attend">🕐 হাজিরা</div>
       <div class="tab" data-tab="report">📊 রিপোর্ট</div>
@@ -656,6 +657,44 @@
   </section>
 
   <!-- ============ CASH ============ -->
+  <!-- ============ দেনা-পাওনা ============ -->
+  <section class="panel" id="panel-dues">
+    <div class="card">
+      <h2>দেনা-পাওনা<span class="sub">কার কাছে কত পাবো, কাকে কত দেবো</span></h2>
+      <div class="summary" style="margin-top:6px">
+        <div class="chip" style="background:var(--surface-2);border-color:var(--line)"><div class="lbl" style="color:var(--muted)">আমরা পাবো</div><div class="val num" id="duGet" style="color:var(--profit)">—</div></div>
+        <div class="chip" style="background:var(--surface-2);border-color:var(--line)"><div class="lbl" style="color:var(--muted)">আমরা দেবো</div><div class="val num" id="duGive" style="color:var(--loss)">—</div></div>
+        <div class="chip" style="background:var(--surface-2);border-color:var(--line)"><div class="lbl" style="color:var(--muted)">নিট</div><div class="val num" id="duNet" style="color:var(--ink)">—</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>নতুন দেনা / পাওনা যোগ করুন</h2>
+      <div class="grid">
+        <div class="field"><label>ধরন</label><select id="du_dir"><option value="get">আমরা পাবো (সে আমাদের দেবে)</option><option value="give">আমরা দেবো (আমরা তাকে দেবো)</option></select></div>
+        <div class="field"><label>তারিখ</label><input type="date" id="du_date"></div>
+      </div>
+      <div class="grid">
+        <div class="field"><label>নাম</label><input type="text" id="du_person" list="duPeople" placeholder="যেমন: রহিম ভাই / সাপ্লায়ার"><datalist id="duPeople"></datalist></div>
+        <div class="field"><label>মোবাইল (ঐচ্ছিক)</label><input type="tel" id="du_phone" placeholder="01XXXXXXXXX"></div>
+      </div>
+      <div class="grid">
+        <div class="field"><label>টাকার পরিমাণ ৳</label><input type="number" id="du_amt" min="0" step="0.01" placeholder="0"></div>
+        <div class="field"><label>শোধের শেষ তারিখ (ঐচ্ছিক)</label><input type="date" id="du_duedate"></div>
+      </div>
+      <div class="field"><label>নোট (ঐচ্ছিক)</label><input type="text" id="du_note" placeholder="যেমন: মাল বাকিতে দেওয়া / ধার নেওয়া"></div>
+      <button class="btn" id="du_save">যোগ করুন</button>
+    </div>
+    <div class="card">
+      <h2>তালিকা</h2>
+      <div class="grid">
+        <div class="field"><label>দেখান</label><select id="du_fdir"><option value="all">সব</option><option value="get">শুধু পাবো</option><option value="give">শুধু দেবো</option></select></div>
+        <div class="field"><label>অবস্থা</label><select id="du_fstat"><option value="open">বাকি আছে</option><option value="closed">শোধ হয়ে গেছে</option><option value="all">সব</option></select></div>
+      </div>
+      <div class="field"><label>নাম / মোবাইল দিয়ে খুঁজুন</label><input type="text" id="du_q" placeholder="খুঁজুন…"></div>
+      <div id="duList"><div class="empty">লোড হচ্ছে…</div></div>
+    </div>
+  </section>
+
   <section class="panel" id="panel-cash">
     <div class="subnav" id="cashSubnav">
       <button class="subbtn active" data-sub="cash">💰 ক্যাশ</button>
@@ -1273,6 +1312,7 @@ let APP_SETTINGS={};
 let ALL_PROD_MAT=[], ALL_PROD_TPL=[], ALL_PROD_RUN=[], PROD_MAT=[], PROD_TPL=[], PROD_RUN=[];
 let BANK_ACC=[], BANK_INBOX=[];
 let COURIER_BAL=[], COURIER_KEYS=[], COURIER_LAST_AUTO=0;
+let ALL_DUES=[], DUES=[], DUE_PAY=[];
 
 function applyBizFilter(){
   SALES   = ALL_SALES.filter(x=>bizOf(x)===CURRENT_BIZ);
@@ -1284,6 +1324,7 @@ function applyBizFilter(){
   PROD_MAT = ALL_PROD_MAT.filter(x=>bizOf(x)===CURRENT_BIZ);
   PROD_TPL = ALL_PROD_TPL.filter(x=>bizOf(x)===CURRENT_BIZ);
   PROD_RUN = ALL_PROD_RUN.filter(x=>bizOf(x)===CURRENT_BIZ);
+  DUES = ALL_DUES.filter(x=>bizOf(x)===CURRENT_BIZ);
 }
 async function loadAll(){
   try{
@@ -1333,6 +1374,10 @@ async function loadAll(){
         BANK_ACC = ba.error ? [] : (ba.data||[]); BANK_INBOX = bi.error ? [] : (bi.data||[]); }
       { const [cb,ck]=await Promise.all([ db.from('courier_balance').select('*'), db.rpc('courier_key_status') ]);
         COURIER_BAL = cb.error ? [] : (cb.data||[]); COURIER_KEYS = ck.error ? [] : (ck.data||[]); }
+      { const [du,dp]=await Promise.all([
+          db.from('hisab_dues').select('*').order('due_date',{ascending:false}).order('id',{ascending:false}),
+          db.from('hisab_due_pay').select('*').order('pay_date',{ascending:true}) ]);
+        ALL_DUES = du.error ? [] : (du.data||[]); DUE_PAY = dp.error ? [] : (dp.data||[]); }
     } else if(CURRENT_PROFILE && CURRENT_PROFILE.cc_role && CURRENT_PROFILE.cc_role!=='none'){
       // কল সেন্টার এজেন্ট (non-admin) — শুধু এজেন্ট ফিচারের ডেটা
       const [cc,ccit,setg,pr,att,ccm]=await Promise.all([
@@ -1975,7 +2020,8 @@ function renderDash(){
     dashTile('bKash',money(bal('bKash')),'var(--primary)',null,'📲','ic3')+
     dashTile('Cash',money(bal('Cash')),'var(--primary)',null,'💵','ic2')+
     dashTile('মোট ব্যালেন্স',money(bal('Bank')+bal('bKash')+bal('Cash')),'var(--primary)',null,'💰','ic5')+
-    dashTile('স্টকে মাল',money(stk.totalVal),'var(--ink)','বর্তমান মূল্য','📦','ic1')
+    dashTile('স্টকে মাল',money(stk.totalVal),'var(--ink)','বর্তমান মূল্য','📦','ic1')+
+    (typeof dueTotals==='function' ? dashTile('পাওনা (পাবো)',money(dueTotals().get),'var(--profit)','দেনা-পাওনা ট্যাব','🤝','ic2')+dashTile('দেনা (দেবো)',money(dueTotals().give),'var(--loss)','দেনা-পাওনা ট্যাব','🧾','ic3') : '')
   );
   let cfrom=from, cto=to;
   if(DASH_RANGE==='today'){ const d=new Date(to+'T00:00:00'); d.setDate(d.getDate()-13); cfrom=d.toLocaleDateString('en-CA'); }
@@ -2557,7 +2603,7 @@ if($('zcConfirm')) $('zcConfirm').onclick=async()=>{
   toast('জোন চেঞ্জ সম্পন্ন ✓'); await loadAll();
 };
 
-function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderBank(); renderCourier(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
+function renderAll(){ renderDash(); renderAgent(); renderZone(); renderSummary(); renderProducts(); renderSalesList(); renderReturnsList(); renderExpensesList(); renderStock(); renderStockIn(); renderProduction(); renderCash(); renderCashIn(); renderBank(); renderCourier(); renderDues(); renderSalary(); renderAdvances(); renderAttend(); renderDaily(); renderMonthly(); renderAdmin(); renderDelReqs(); renderNotif(); renderLog(); }
 
 /* ---------- অ্যাডমিন: অ্যাক্সেস টগল ---------- */
 document.addEventListener('click',async(ev)=>{
@@ -3022,6 +3068,110 @@ if($('courierCard')){
     }
   });
 }
+
+/* ---------- দেনা-পাওনা ---------- */
+let DU_OPEN=null;
+function duePaid(d){ return DUE_PAY.filter(p=>String(p.due_id)===String(d.id)).reduce((a,p)=>a+n(p.amount),0); }
+function dueLeft(d){ return Math.max(0, n(d.amount)-duePaid(d)); }
+function dueTotals(list){
+  let get=0, give=0;
+  (list||DUES).forEach(d=>{ const l=dueLeft(d); if(d.direction==='give') give+=l; else get+=l; });
+  return {get, give, net:get-give};
+}
+function renderDues(){
+  if(!$('duList')) return;
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')){ $('duList').innerHTML=''; return; }
+  if($('du_date')&&!$('du_date').value) $('du_date').value=todayStr();
+  const t=dueTotals();
+  $('duGet').textContent=money(t.get); $('duGive').textContent=money(t.give);
+  $('duNet').textContent=(t.net<0?'−':'')+money(Math.abs(t.net));
+  $('duNet').style.color = t.net>=0 ? 'var(--profit)' : 'var(--loss)';
+  const dl=$('duPeople'); if(dl){ const names=[...new Set(ALL_DUES.map(d=>(d.person||'').trim()).filter(Boolean))].sort(); dl.innerHTML=names.map(x=>`<option value="${escH(x)}">`).join(''); }
+  const fdir=$('du_fdir').value, fst=$('du_fstat').value, q=($('du_q').value||'').trim().toLowerCase();
+  const rows=DUES.filter(d=>{
+    if(fdir!=='all' && (d.direction||'get')!==fdir) return false;
+    const left=dueLeft(d);
+    if(fst==='open' && left<=0) return false;
+    if(fst==='closed' && left>0) return false;
+    if(q && !((d.person||'').toLowerCase().includes(q) || (d.phone||'').includes(q))) return false;
+    return true;
+  });
+  if(!rows.length){ $('duList').innerHTML='<div class="empty">'+(DUES.length?'এই ফিল্টারে কিছু নেই।':'এখনো কোনো দেনা-পাওনা নেই।')+'</div>'; return; }
+  const groups={};
+  rows.forEach(d=>{ const k=(d.person||'নাম নেই').trim(); (groups[k]=groups[k]||[]).push(d); });
+  const today=todayStr();
+  const keys=Object.keys(groups).sort((a,b)=>{ const ta=dueTotals(groups[a]), tb=dueTotals(groups[b]); return Math.abs(tb.net)-Math.abs(ta.net); });
+  $('duList').innerHTML=keys.map(name=>{
+    const list=groups[name], gt=dueTotals(list), phone=(list.find(d=>d.phone)||{}).phone||'';
+    const head = gt.net>0 ? `<span style="color:var(--profit)">পাবো ${money(gt.net)}</span>` : gt.net<0 ? `<span style="color:var(--loss)">দেবো ${money(-gt.net)}</span>` : '<span style="color:var(--muted)">হিসাব সমান</span>';
+    const items=list.map(d=>{
+      const paid=duePaid(d), left=dueLeft(d), isGive=d.direction==='give';
+      const late = left>0 && d.due_until && d.due_until<today;
+      const pays=DUE_PAY.filter(p=>String(p.due_id)===String(d.id));
+      const open=String(DU_OPEN)===String(d.id);
+      return `<div class="item" style="flex-wrap:wrap;align-items:flex-start">
+        <div style="min-width:0;flex:1">
+          <div><span style="font-size:12px;padding:2px 8px;border-radius:8px;font-weight:600;${isGive?'background:#fdecec;color:#b42318':'background:#e7f6ee;color:#1d7a4a'}">${isGive?'আমরা দেবো':'আমরা পাবো'}</span>
+            <b style="margin-left:6px">${money(n(d.amount))}</b>${paid>0?` <span style="color:var(--muted);font-size:13px">· শোধ ${money(paid)}</span>`:''}</div>
+          <div class="m" style="color:var(--muted);font-size:13px;margin-top:3px">${niceDate(d.due_date)}${d.due_until?` · শেষ তারিখ ${niceDate(d.due_until)}`:''}${late?' <b style="color:var(--loss)">· মেয়াদ পার</b>':''}${d.note?' · '+escH(d.note):''}</div>
+          ${pays.length?`<div style="font-size:13px;margin-top:4px;color:var(--muted)">${pays.map(p=>`${niceDate(p.pay_date)}: ${money(n(p.amount))}${p.note?' ('+escH(p.note)+')':''} <button class="del" data-t="hisab_due_pay" data-id="${p.id}" style="border:none;background:none;color:var(--loss);cursor:pointer;font-size:12px">✕</button>`).join('<br>')}</div>`:''}
+        </div>
+        <div style="text-align:right">
+          <div style="font-weight:700;color:${left>0?(isGive?'var(--loss)':'var(--profit)'):'var(--muted)'}">${left>0?'বাকি '+money(left):'শোধ ✓'}</div>
+          <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">
+            ${left>0?`<button class="btn ghost du-pay" data-id="${d.id}" style="width:auto;padding:6px 10px;font-size:13px">${isGive?'দিলাম':'পেলাম'}</button>`:''}
+            <button class="del" data-t="hisab_dues" data-id="${d.id}">মুছুন</button>
+          </div>
+        </div>
+        ${open?`<div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <input type="number" class="du-pamt" value="${left}" min="0" step="0.01" style="flex:1;min-width:110px;padding:8px">
+          <input type="date" class="du-pdate" value="${today}" style="flex:1;min-width:130px;padding:8px">
+          <input type="text" class="du-pnote" placeholder="নোট (ঐচ্ছিক)" style="flex:2;min-width:140px;padding:8px">
+          <button class="btn du-psave" data-id="${d.id}" style="width:auto;padding:8px 14px">সেভ</button></div>`:''}
+      </div>`;
+    }).join('');
+    return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+        <div><b style="font-size:16px">${escH(name)}</b>${phone?` <a href="tel:${escH(phone)}" style="color:var(--muted);font-size:13px;margin-left:6px">📞 ${escH(phone)}</a>`:''}</div>
+        <div style="font-weight:700">${head}</div></div>${items}</div>`;
+  }).join('');
+}
+['du_fdir','du_fstat'].forEach(id=>{ if($(id)) $(id).onchange=renderDues; });
+if($('du_q')) $('du_q').oninput=renderDues;
+if($('du_person')) $('du_person').onchange=()=>{
+  const nm=$('du_person').value.trim(); if(!nm||$('du_phone').value) return;
+  const hit=ALL_DUES.find(d=>(d.person||'').trim()===nm && d.phone); if(hit) $('du_phone').value=hit.phone;
+};
+if($('du_save')) $('du_save').onclick=async()=>{
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  const person=$('du_person').value.trim(), amt=n($('du_amt').value);
+  if(!person){ toast('নাম দিন',true); return; }
+  if(!(amt>0)){ toast('টাকার পরিমাণ দিন',true); return; }
+  const rec={ business:CURRENT_BIZ, direction:$('du_dir').value, person, phone:$('du_phone').value.trim()||null,
+    amount:amt, due_date:$('du_date').value||todayStr(), due_until:$('du_duedate').value||null,
+    note:$('du_note').value.trim()||null, created_by:CURRENT_USER&&CURRENT_USER.id };
+  const b=$('du_save'); b.disabled=true;
+  const {error}=await db.from('hisab_dues').insert(rec);
+  b.disabled=false;
+  if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
+  ['du_person','du_phone','du_amt','du_note','du_duedate'].forEach(id=>$(id).value='');
+  toast('যোগ হয়েছে ✓'); await loadAll();
+};
+if($('duList')) $('duList').addEventListener('click',async e=>{
+  const pb=e.target.closest('.du-pay');
+  if(pb){ DU_OPEN = String(DU_OPEN)===pb.dataset.id ? null : pb.dataset.id; renderDues(); return; }
+  const ps=e.target.closest('.du-psave'); if(!ps) return;
+  const box=ps.parentElement, d=DUES.find(x=>String(x.id)===ps.dataset.id); if(!d) return;
+  const amt=n(box.querySelector('.du-pamt').value);
+  if(!(amt>0)){ toast('টাকার পরিমাণ দিন',true); return; }
+  if(amt>dueLeft(d)+0.001 && !confirm('বাকির চেয়ে বেশি টাকা দিচ্ছেন। তবুও সেভ করবেন?')) return;
+  ps.disabled=true;
+  const {error}=await db.from('hisab_due_pay').insert({ due_id:d.id, amount:amt, pay_date:box.querySelector('.du-pdate').value||todayStr(),
+    note:box.querySelector('.du-pnote').value.trim()||null, business:CURRENT_BIZ, created_by:CURRENT_USER&&CURRENT_USER.id });
+  ps.disabled=false;
+  if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
+  DU_OPEN=null; toast('পরিশোধ লেখা হয়েছে ✓'); await loadAll();
+});
 
 /* ---------- সেভ: টাকা যোগ (ক্যাশ) ---------- */
 $('ci_save').onclick=async()=>{
@@ -3891,13 +4041,13 @@ function applyPermissions(){
   const isAdmin = p.role==='admin';
   const a=bizAccess(CURRENT_BIZ);
   const isCC = !!(p.cc_role && p.cc_role!=='none');
-  const can={ dash:isAdmin, sales:a.sales, returns:a.returns, zone:(a.sales||a.returns), expenses:a.expenses, stock:a.stock, cash:isAdmin, salary:isAdmin, attend:isAdmin, report:isAdmin, log:isAdmin, agent:(isAdmin||isCC), admin:isAdmin };
+  const can={ dash:isAdmin, sales:a.sales, returns:a.returns, zone:(a.sales||a.returns), expenses:a.expenses, stock:a.stock, cash:isAdmin, dues:isAdmin, salary:isAdmin, attend:isAdmin, report:isAdmin, log:isAdmin, agent:(isAdmin||isCC), admin:isAdmin };
   document.querySelectorAll('.tab').forEach(t=>{ t.style.display = can[t.dataset.tab] ? '' : 'none'; });
   $('summaryBox').style.display = isAdmin ? '' : 'none';
   const ccb=$('ccBtn'); if(ccb) ccb.style.display = isAdmin ? 'inline-flex' : 'none';
   const fab=$('chatFab'); if(fab) fab.style.display = isAdmin ? 'block' : 'none';
   if(!isAdmin){ const cp=$('chatPanel'); if(cp) cp.classList.remove('show'); }
-  const order=['dash','sales','returns','zone','expenses','stock','cash','salary','attend','report','log','agent','admin'];
+  const order=['dash','sales','returns','zone','expenses','stock','cash','dues','salary','attend','report','log','agent','admin'];
   const first=order.find(k=>can[k]);
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
