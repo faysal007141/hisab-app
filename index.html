@@ -709,6 +709,7 @@
         <div class="chip" style="background:var(--surface-2);border-color:var(--line)"><div class="lbl" style="color:var(--muted)">Cash</div><div class="val num" id="balCash" style="color:var(--primary)">—</div></div>
         <div class="chip" style="background:var(--surface-2);border-color:var(--line)"><div class="lbl" style="color:var(--muted)">মোট</div><div class="val num" id="balTotal" style="color:var(--ink)">—</div></div>
       </div>
+      <div id="bankRecon" style="margin-top:12px"></div>
     </div>
     <div class="card">
       <h2>টাকা যোগ করুন<span class="sub">ওপেনিং ব্যালেন্স বা কুরিয়ার/অন্য উৎস থেকে টাকা এলে</span></h2>
@@ -1814,6 +1815,33 @@ function renderCash(){
   const set=(id,v)=>{ const el=$(id); if(el){ el.textContent=money(v); el.classList.toggle('small',Math.abs(v)>=1e7);} };
   set('balBank',bal('Bank')); set('balBkash',bal('bKash')); set('balCash',bal('Cash'));
   set('balTotal',bal('Bank')+bal('bKash')+bal('Cash'));
+  renderBankRecon(bal('Bank'));
+}
+// অ্যাপের Bank ব্যালেন্স আর ব্যাংকের আসল ব্যালেন্স (সর্বশেষ SMS) মিলছে কিনা
+function renderBankRecon(appBank){
+  const box=$('bankRecon'); if(!box) return;
+  const accs=(typeof BANK_ACC!=='undefined'?BANK_ACC:[]).filter(a=>(a.business||'aqua')===CURRENT_BIZ);
+  if(!accs.length){ box.innerHTML=''; return; }
+  let real=0, missing=[];
+  accs.forEach(a=>{ const b=bankLatestBalance(a.id); if(b) real+=n(b.bal); else missing.push((a.nickname||a.bank)+' ··'+a.last4); });
+  if(missing.length===accs.length){ box.innerHTML=`<div class="infobar">এই ব্যবসার ব্যাংক একাউন্টের কোনো ব্যালেন্সসহ SMS এখনো আসেনি, তাই আসল ব্যালেন্সের সাথে মেলানো যাচ্ছে না।</div>`; return; }
+  const diff=Math.round((real-appBank)*100)/100;
+  const miss=missing.length?` <span class="m">(${escH(missing.join(', '))}-এর SMS আসেনি)</span>`:'';
+  if(Math.abs(diff)<1){ box.innerHTML=`<div class="infobar">✓ ব্যাংকের আসল ব্যালেন্স ${money(real)} — অ্যাপের Bank হিসাবের সাথে মিলেছে।${miss}</div>`; return; }
+  box.innerHTML=`<div class="infobar" style="background:#fff4e0;border-color:#f3d39a;color:#7a4b00">
+      ব্যাংকের আসল ব্যালেন্স (সর্বশেষ SMS): <b>${money(real)}</b> · অ্যাপে Bank: <b>${money(appBank)}</b> ·
+      পার্থক্য <b>${diff>0?'+':'−'}${money(Math.abs(diff))}</b>${miss}
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="btn" id="bankReconFix" type="button" style="width:auto;padding:8px 14px">অ্যাপের Bank ব্যাংকের সাথে মিলিয়ে দিন</button>
+        <span class="m">${diff>0?'অ্যাপে কম আছে':'অ্যাপে বেশি আছে'} — আগে দেখে নিন কোনো লেনদেন অপেক্ষমাণ তালিকায় পড়ে আছে কিনা।</span>
+      </div></div>`;
+  $('bankReconFix').onclick=async()=>{
+    if(!confirm(`অ্যাপের Bank ব্যালেন্স ${money(appBank)} থেকে ${money(real)} করা হবে (${diff>0?'+':'−'}${money(Math.abs(diff))} সমন্বয়)। এটা লাভ-ক্ষতিতে খরচ বা আয় হিসেবে ধরা হবে না। করবেন?`)) return;
+    const {error}=await db.from('hisab_cashin').insert({ cash_date:todayStr(), account:'Bank', amount:diff,
+      note:'ব্যাংক ব্যালেন্সের সাথে মেলানো (সমন্বয়)', business:CURRENT_BIZ, created_by:CURRENT_USER?.id||null });
+    if(error){ toast('হয়নি: '+(error.message||''),true); return; }
+    toast('মিলিয়ে দেওয়া হয়েছে ✓'); await loadAll();
+  };
 }
 function renderCashIn(){
   const box=$('cashInList'); if(!box) return;
@@ -1829,7 +1857,7 @@ function renderCashIn(){
       <div class="t">${c.account} <span class="badge oh">টাকা যোগ</span></div>
       <div class="m">${niceDate(c.cash_date)}${c.note?' · '+c.note:''}</div>
     </div><div style="text-align:right;white-space:nowrap">
-      <div class="amt pos">+${money(n(c.amount))}</div>
+      <div class="amt ${n(c.amount)<0?'neg':'pos'}">${n(c.amount)<0?'−':'+'}${money(Math.abs(n(c.amount)))}</div>
       <button class="edt" data-t="hisab_cashin" data-id="${c.id}">এডিট</button>
       <button class="del" data-t="hisab_cashin" data-id="${c.id}">মুছুন</button>
     </div></div>`).join('');
