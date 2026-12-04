@@ -750,6 +750,10 @@
         <button class="btn ghost" id="bk_testSend">তালিকায় পাঠান</button>
       </div>
       <div class="card">
+        <h2>Telegram স্ক্রিনশট বট <span class="sub">লেনদেনের স্ক্রিনশট বটকে পাঠালে কাকে টাকা দিলেন তা নিজে উঠে আসবে</span></h2>
+        <div id="tgBox"></div>
+      </div>
+      <div class="card">
         <h2>iPhone কানেকশন <span class="sub">Shortcuts অটোমেশনে এই তিনটা তথ্য লাগবে</span></h2>
         <div id="bankSetupBox"></div>
       </div>
@@ -1313,6 +1317,7 @@ let ALL_PROD_MAT=[], ALL_PROD_TPL=[], ALL_PROD_RUN=[], PROD_MAT=[], PROD_TPL=[],
 let BANK_ACC=[], BANK_INBOX=[];
 let COURIER_BAL=[], COURIER_KEYS=[], COURIER_LAST_AUTO=0;
 let ALL_DUES=[], DUES=[], DUE_PAY=[];
+let TG_STATUS=null;
 
 function applyBizFilter(){
   SALES   = ALL_SALES.filter(x=>bizOf(x)===CURRENT_BIZ);
@@ -1378,6 +1383,7 @@ async function loadAll(){
           db.from('hisab_dues').select('*').order('due_date',{ascending:false}).order('id',{ascending:false}),
           db.from('hisab_due_pay').select('*').order('pay_date',{ascending:true}) ]);
         ALL_DUES = du.error ? [] : (du.data||[]); DUE_PAY = dp.error ? [] : (dp.data||[]); }
+      { const tg=await db.rpc('tg_status'); TG_STATUS = tg.error ? null : tg.data; }
     } else if(CURRENT_PROFILE && CURRENT_PROFILE.cc_role && CURRENT_PROFILE.cc_role!=='none'){
       // কল সেন্টার এজেন্ট (non-admin) — শুধু এজেন্ট ফিচারের ডেটা
       const [cc,ccit,setg,pr,att,ccm]=await Promise.all([
@@ -2833,7 +2839,7 @@ function bankLatestBalance(accId){
 function renderBank(){
   if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
   const pn=bankPending().length; const sb=$('bankSubBtn'); if(sb) sb.textContent='🏦 ব্যাংক অটো'+(pn?' ('+pn+')':'');
-  renderBankPending(); renderBankAccounts(); renderBankSetup();
+  renderBankPending(); renderBankAccounts(); renderBankSetup(); renderTg();
 }
 function renderBankPending(){
   const box=$('bankPendList'); if(!box) return;
@@ -2842,8 +2848,17 @@ function renderBankPending(){
   const accOpts=sel=>'<option value="">— একাউন্ট —</option>'+BANK_ACC.map(a=>`<option value="${a.id}" ${sel&&sel.id===a.id?'selected':''}>${escH(a.nickname||a.bank)} ··${escH(a.last4||'')}</option>`).join('');
   const bizOpts=sel=>Object.keys(BIZ).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${BIZ[k].label}</option>`).join('');
   box.innerHTML=pend.map(x=>{
-    const p=parseBankSms(x.raw); const dir=p.direction||'out';
+    const p=parseBankSms(x.raw);
+    // স্ক্রিনশট থেকে পাওয়া তথ্য (Telegram বট): SMS-এ না থাকলে এখান থেকে নেওয়া হয়
+    if(p.amount==null && x.ss_amount!=null) p.amount=n(x.ss_amount);
+    if(!p.direction && x.ss_dir) p.direction=x.ss_dir;
+    if(!p.account && x.own_acc) p.account=BANK_ACC.find(a=>a.last4 && String(a.last4)===String(x.own_acc))||null;
+    const dir=p.direction||'out';
     const biz=(p.account&&p.account.business)||CURRENT_BIZ;
+    const hasSs = !!(x.payee||x.payee_bank||x.ref||x.ss_note||x.ss_amount!=null);
+    const whoBank=[x.payee_bank, x.payee_acc?('··'+x.payee_acc):''].filter(Boolean).join(' ');
+    const ssInfo = hasSs ? `<div class="infobar" style="margin:0 0 10px">📎 স্ক্রিনশট · ${dir==='in'?'কার কাছ থেকে':'কাকে'}: <b>${escH(x.payee||'নাম পড়া যায়নি')}</b>${whoBank?' · '+escH(whoBank):''}${x.ref?' · রেফ: '+escH(x.ref):''}${x.ss_fee!=null?' · চার্জ '+money(n(x.ss_fee)):''}${x.ss_note?' · নোট: '+escH(x.ss_note):''}</div>` : '';
+    const noteDef = x.payee ? ((dir==='in'?'← ':'→ ')+x.payee+(x.payee_bank?' ('+x.payee_bank+')':'')) : '';
     const tm=x.created_at?new Date(x.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
     const badge = p.amount==null ? '<span class="badge" style="background:#eef1f3;color:#5b7075">অচেনা SMS</span>'
       : p.direction==='in' ? '<span class="badge oh">টাকা জমা</span>' : p.direction==='out' ? '<span class="badge ot">টাকা খরচ</span>' : '<span class="badge" style="background:#fff4e0;color:#9a6a00">ধরন বাছুন</span>';
@@ -2853,7 +2868,7 @@ function renderBankPending(){
         <div class="m">${niceDate(bankDateOf(x))} ${tm}${x.sender?' · '+escH(x.sender):''}</div>
       </div>
       <div class="m" style="margin:6px 0 10px;white-space:pre-wrap;word-break:break-word">${escH(x.raw)}</div>
-      <div class="grid">
+      ${ssInfo}<div class="grid">
         <div class="field"><label>ধরন</label><select class="bk-dir"><option value="in" ${dir==='in'?'selected':''}>টাকা জমা → ক্যাশে যোগ</option><option value="out" ${dir==='out'?'selected':''}>টাকা খরচ → খরচে তুলুন</option></select></div>
         <div class="field"><label>টাকা ৳</label><input type="number" class="bk-amt" min="0" step="0.01" value="${p.amount!=null?p.amount:''}"></div>
       </div>
@@ -2863,9 +2878,9 @@ function renderBankPending(){
       </div>
       <div class="grid bk-outrow" style="${dir==='out'?'':'display:none'}">
         <div class="field"><label>খরচের ধরন</label><select class="bk-kind"><option value="overhead">মাসিক overhead</option><option value="ad">Ad খরচ / ডলার কস্ট</option><option value="onetime">এককালীন বড় খরচ</option></select></div>
-        <div class="field"><label>খরচের নাম</label><input type="text" class="bk-cat" list="catList" placeholder="যেমন: Rent / Salary"></div>
+        <div class="field"><label>খরচের নাম</label><input type="text" class="bk-cat" list="catList" placeholder="যেমন: Rent / Salary" value="${escH(x.ss_note||'')}"></div>
       </div>
-      <div class="field"><label>নোট (ঐচ্ছিক)</label><input type="text" class="bk-note" placeholder="যেমন: Steadfast পেমেন্ট"></div>
+      <div class="field"><label>নোট (ঐচ্ছিক)</label><input type="text" class="bk-note" placeholder="যেমন: Steadfast পেমেন্ট" value="${escH(noteDef)}"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn bk-ok" type="button" style="width:auto;flex:1">হিসাবে তুলুন</button>
         <button class="btn ghost bk-skip" type="button" style="width:auto">বাদ দিন</button>
@@ -3171,6 +3186,76 @@ if($('duList')) $('duList').addEventListener('click',async e=>{
   ps.disabled=false;
   if(error){ toast('সেভ হয়নি: '+(error.message||''),true); return; }
   DU_OPEN=null; toast('পরিশোধ লেখা হয়েছে ✓'); await loadAll();
+});
+
+/* ---------- Telegram স্ক্রিনশট বট (ব্যাংক অটো) ---------- */
+function renderTg(){
+  const box=$('tgBox'); if(!box) return;
+  const s=TG_STATUS;
+  if(!s||!s.ok){ box.innerHTML='<div class="infobar">এটা চালু করতে আগে <b>bank-telegram.sql</b> ফাইলটা Supabase-এ Run করতে হবে।</div>'; return; }
+  const bot=((APP_SETTINGS&&APP_SETTINGS.tg_bot)||'').trim();
+  const botLine = bot ? `<div class="m" style="margin:0 0 10px">বট: <a href="https://t.me/${escH(bot)}" target="_blank" rel="noopener">@${escH(bot)}</a></div>` : '';
+  const codeBlock = s.pair_code ? `<div class="infobar">Telegram-এ বটটা খুলে এই কোডটা পাঠান (আর ${escH(s.pair_min)} মিনিট চলবে):</div>
+      <div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;margin:10px 0;color:var(--primary)">${escH(s.pair_code)}</div>
+      <button class="btn ghost" id="tg_refresh">কোড পাঠিয়েছি, আবার দেখুন</button>` : '';
+  const offBtn = `<button class="btn ghost" id="tg_off" style="width:auto;flex:1;color:var(--loss);border-color:var(--loss)">বট বিচ্ছিন্ন করুন</button>`;
+  if(!s.has_bot){
+    box.innerHTML=`<div class="infobar">১) Telegram-এ <b>@BotFather</b> খুলে <b>/newbot</b> লিখে একটা বট বানান। ২) BotFather যে টোকেন দেবে সেটা নিচে বসান। টোকেন গোপন জায়গায় থাকবে, পরে আর দেখা যাবে না।</div>
+      <div class="field"><label>বটের টোকেন</label><input type="password" id="tg_token" autocomplete="off" placeholder="123456789:AA..."></div>
+      <button class="btn" id="tg_connect">বট কানেক্ট করুন</button>`;
+    return;
+  }
+  if(!s.paired){
+    box.innerHTML = botLine + (codeBlock || `<div class="infobar">কোডের মেয়াদ শেষ হয়ে গেছে।</div><button class="btn" id="tg_newcode">নতুন কোড নিন</button>`)
+      + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${offBtn}</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="infobar">✓ কানেক্টেড: <b>${escH(s.owner_name||'আপনার Telegram')}</b>। লেনদেনের স্ক্রিনশট বটকে পাঠালে উপরের অপেক্ষমাণ তালিকায় নামসহ আসবে। ছবির সাথে এক লাইন লিখলে সেটা খরচের নাম হিসেবে বসবে।</div>`
+    + botLine + codeBlock
+    + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn ghost" id="tg_rehook" style="width:auto;flex:1">সংযোগ আবার চালু করুন</button>
+        <button class="btn ghost" id="tg_newcode" style="width:auto;flex:1">অন্য Telegram অ্যাকাউন্ট বসান</button>${offBtn}</div>`;
+}
+async function tgReload(){ const r=await db.rpc('tg_status'); TG_STATUS = r.error ? null : r.data; renderTg(); }
+// botToken null হলে আগের বট রেখে শুধু সংযোগ নতুন করে
+async function tgConnect(botToken){
+  const a=new Uint8Array(24); crypto.getRandomValues(a);
+  const hook=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const {data,error}=await db.rpc('tg_setup',{p_bot_token:botToken, p_hook_token:hook});
+  if(error||!data||!data.ok){ toast('সেভ হয়নি: '+((error&&error.message)||(data&&data.error)||''),true); return false; }
+  let j=null;
+  try{ const r=await fetch('tg.php?setup=1',{method:'POST',headers:{'X-Hook-Token':hook}}); j=await r.json(); }catch(e){ j=null; }
+  if(!j||!j.ok){
+    if(botToken) await db.rpc('tg_disconnect');     // ভুল টোকেন যেন সেভ হয়ে না থাকে
+    toast(!j ? 'সার্ভারে বটের ফাইল (tg.php) পাওয়া যায়নি' : 'Telegram সংযোগ চালু হয়নি: '+(j.error||'টোকেন ঠিক আছে কিনা দেখুন'), true);
+    return false;
+  }
+  if(j.bot){ await db.from('app_settings').upsert([{skey:'tg_bot',sval:j.bot}],{onConflict:'skey'}); APP_SETTINGS.tg_bot=j.bot; }
+  return true;
+}
+if($('tgBox')) $('tgBox').addEventListener('click',async e=>{
+  if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.id==='tg_refresh'){ await tgReload(); if(TG_STATUS&&TG_STATUS.paired&&!TG_STATUS.pair_code) toast('কানেক্ট হয়েছে ✓'); return; }
+  if(b.id==='tg_connect'){
+    const tok=($('tg_token')?$('tg_token').value:'').trim();
+    if(!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(tok)){ toast('টোকেনটা ঠিক নয়। BotFather-এর দেওয়া পুরো টোকেন বসান',true); return; }
+    b.disabled=true; b.textContent='কানেক্ট হচ্ছে…';
+    const ok=await tgConnect(tok); await tgReload(); if(ok) toast('বট কানেক্ট হয়েছে ✓ এখন কোডটা বটকে পাঠান'); return;
+  }
+  if(b.id==='tg_rehook'){ b.disabled=true; const ok=await tgConnect(null); await tgReload(); if(ok) toast('সংযোগ আবার চালু হয়েছে ✓'); return; }
+  if(b.id==='tg_newcode'){
+    if(TG_STATUS&&TG_STATUS.paired&&!confirm('নতুন কোড দিয়ে অন্য Telegram অ্যাকাউন্ট বসালে আগেরটা বাদ যাবে। কোড নেবেন?')) return;
+    const {data,error}=await db.rpc('tg_new_code');
+    if(error||!data||!data.ok){ toast('হয়নি: '+((error&&error.message)||(data&&data.error)||''),true); return; }
+    await tgReload(); return;
+  }
+  if(b.id==='tg_off'){
+    if(!confirm('বট বিচ্ছিন্ন করবেন? টোকেন মুছে যাবে, আবার চালু করতে নতুন করে বসাতে হবে।')) return;
+    const {data,error}=await db.rpc('tg_disconnect');
+    if(error||!data||!data.ok){ toast('হয়নি: '+((error&&error.message)||''),true); return; }
+    toast('বট বিচ্ছিন্ন হয়েছে'); await tgReload();
+  }
 });
 
 /* ---------- সেভ: টাকা যোগ (ক্যাশ) ---------- */
