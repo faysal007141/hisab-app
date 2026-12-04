@@ -88,7 +88,7 @@ if (isset($m['photo']) && is_array($m['photo']) && count($m['photo'])) {
   $fileId = val($m['document'], 'file_id');
 }
 if ($fileId === '') {
-  say($chat, "লেনদেনের স্ক্রিনশটটা ছবি হিসেবে পাঠান। চাইলে ছবির সাথে এক লাইন নোট লিখে দিতে পারেন, যেমন: প্যাকেজিং।");
+  say($chat, "লেনদেনের স্ক্রিনশটটা ছবি হিসেবে পাঠান, সাথে লিখুন কোন ব্যবসার আর কী খরচ। যেমন: redbox স্টক কেনা");
   out(array('ok' => true));
 }
 // Telegram একই মেসেজ দুবার পাঠালে দ্বিতীয়বার কিছু করা হয় না
@@ -162,8 +162,20 @@ if ($bank !== '' || $acc !== '') $lines[] = "ব্যাংক: ".trim($bank.($
 if (isset($data['fee']) && is_numeric($data['fee']) && $data['fee'] > 0) $lines[] = "চার্জ: ".taka($data['fee']);
 if (val($data, 'reference') !== '') $lines[] = "রেফারেন্স: ".val($data, 'reference');
 if ($cap !== '') $lines[] = "নোট: ".$cap;
-if (!empty($r['was_done']))    $lines[] = "এই লেনদেন আগেই হিসাবে তোলা ছিল। নামটা সেখানে জুড়ে দিয়েছি।";
-elseif (!empty($r['matched'])) $lines[] = "ব্যাংকের SMS-এর সাথে মিলেছে, একটাই এন্ট্রি থাকল। অ্যাপের ব্যাংক অটো তালিকা থেকে হিসাবে তুলুন।";
-else                           $lines[] = "নতুন এন্ট্রি হয়েছে। অ্যাপের ব্যাংক অটো তালিকা থেকে হিসাবে তুলুন।";
+$BIZ = array('aqua' => 'Aqua Purify', 'redbox' => 'Redbox', 'yeaqqen' => 'YAQQEN');
+$p = (isset($r['posted']) && is_array($r['posted'])) ? $r['posted'] : null;
+if ($p && isset($p['business'])) {
+  $bn = isset($BIZ[$p['business']]) ? $BIZ[$p['business']] : $p['business'];
+  $where = (isset($p['direction']) && $p['direction'] === 'in') ? "ক্যাশে জমা হয়েছে" : "খরচে উঠেছে";
+  $acct = !empty($p['bank']) ? " (".$p['bank'].")" : (!empty($p['account']) ? " (".$p['account'].")" : '');
+  $lines[] = "📒 ".$bn."-এর ".$where.$acct." · ".taka($p['amount']);
+  if (!empty($p['fixed'])) $lines[] = "আগে SMS থেকে উঠেছিল, এখন ঠিক করে দিয়েছি।";
+  $lines[] = "ভুল হলে অ্যাপের ব্যাংক অটো থেকে ফেরত নিন।";
+} elseif (!empty($r['was_done'])) {
+  $lines[] = "এই লেনদেন আগেই হিসাবে তোলা ছিল। নামটা সেখানে জুড়ে দিয়েছি।";
+} else {
+  $lines[] = "কোন ব্যবসার তা বুঝিনি, তাই অ্যাপের অপেক্ষমাণ তালিকায় রাখলাম।";
+  $lines[] = "পরেরবার ছবির সাথে লিখুন: aqua / redbox / yaqqen";
+}
 say($chat, implode("\n", $lines));
 out(array('ok' => true));

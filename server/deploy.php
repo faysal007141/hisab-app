@@ -36,5 +36,12 @@ $tmp = $dir.'/index.html.tmp';
 if (file_put_contents($tmp, $html) === false || !rename($tmp, $dir.'/index.html')) {
   http_response_code(500); echo "write failed"; exit;
 }
-@file_put_contents(dirname(dirname($dir)).'/hisab-deploy.log', date('c').' '.$sha.' '.strlen($html)."\n", FILE_APPEND);
-echo "ok ".$sha." ".strlen($html);
+// ৩) একই commit-এর বটের ফাইল (server/tg.php) — যাচাই করে তবেই বসানো
+$tgNote = '';
+list($c, $tg) = gh_fetch("https://raw.githubusercontent.com/$repo/$sha/server/tg.php");
+if ($c == 200 && strpos($tg, '<?php') === 0 && strpos($tg, 'AP Group হিসাব — Telegram') !== false && strlen($tg) < 60000) {
+  $t2 = $dir.'/tg.php.tmp';
+  if (file_put_contents($t2, $tg) !== false && rename($t2, $dir.'/tg.php')) $tgNote = ' tg '.strlen($tg);
+}
+@file_put_contents(dirname(dirname($dir)).'/hisab-deploy.log', date('c').' '.$sha.' '.strlen($html).$tgNote."\n", FILE_APPEND);
+echo "ok ".$sha." ".strlen($html).$tgNote;

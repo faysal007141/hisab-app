@@ -732,6 +732,10 @@
         <div class="list" id="bankPendList"><div class="empty">লোড হচ্ছে…</div></div>
       </div>
       <div class="card">
+        <h2>নিজে থেকে হিসাবে উঠেছে <span class="sub">ব্যাংক একাউন্ট বা Telegram-এ লেখা ব্যবসার নাম দেখে — ভুল হলে ফেরত নিন</span></h2>
+        <div class="list" id="bankAutoList"></div>
+      </div>
+      <div class="card">
         <h2>ব্যাংক একাউন্ট <span class="sub">কোন একাউন্টে কত আছে — সর্বশেষ SMS-এর ব্যালেন্স অনুযায়ী</span></h2>
         <div class="list" id="bankAccList"><div class="empty">লোড হচ্ছে…</div></div>
         <div class="grid" style="margin-top:12px">
@@ -2839,7 +2843,7 @@ function bankLatestBalance(accId){
 function renderBank(){
   if(!(CURRENT_PROFILE&&CURRENT_PROFILE.role==='admin')) return;
   const pn=bankPending().length; const sb=$('bankSubBtn'); if(sb) sb.textContent='🏦 ব্যাংক অটো'+(pn?' ('+pn+')':'');
-  renderBankPending(); renderBankAccounts(); renderBankSetup(); renderTg();
+  renderBankPending(); renderBankAutoList(); renderBankAccounts(); renderBankSetup(); renderTg();
 }
 function renderBankPending(){
   const box=$('bankPendList'); if(!box) return;
@@ -3256,6 +3260,34 @@ if($('tgBox')) $('tgBox').addEventListener('click',async e=>{
     if(error||!data||!data.ok){ toast('হয়নি: '+((error&&error.message)||''),true); return; }
     toast('বট বিচ্ছিন্ন হয়েছে'); await tgReload();
   }
+});
+
+/* ---------- ব্যাংক অটো: নিজে থেকে ওঠা এন্ট্রি ---------- */
+function renderBankAutoList(){
+  const box=$('bankAutoList'); if(!box) return;
+  const rows=BANK_INBOX.filter(x=>x.status==='done' && !x.done_by && x.linked_id).slice(0,20);
+  if(!rows.length){ box.innerHTML='<div class="empty">এখনো কিছু নিজে থেকে ওঠেনি। ব্যাংক একাউন্ট কার্ডে প্রতিটা একাউন্টের ব্যবসা ঠিক করে রাখুন।</div>'; return; }
+  box.innerHTML=rows.map(x=>{
+    const isIn=x.direction==='in';
+    const acc=BANK_ACC.find(a=>String(a.id)===String(x.account_id));
+    const when=x.done_at?new Date(x.done_at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+    const who=x.payee?((isIn?'← ':'→ ')+x.payee):'';
+    return `<div class="item" style="flex-wrap:wrap;gap:8px">
+      <div style="min-width:0;flex:1">
+        <div><span class="badge ${isIn?'oh':'ot'}">${isIn?'জমা':'খরচ'}</span> <b>${money(n(x.amount))}</b> <span class="m">· ${escH(bizLabel(((x.linked_table==='hisab_cashin'?ALL_CASHIN:ALL_EXPENSES).find(r=>String(r.id)===String(x.linked_id))||{}).business||''))}</span></div>
+        <div class="m" style="margin-top:3px">${escH(when)}${acc?' · '+escH((acc.nickname||acc.bank)+' ··'+acc.last4):''}${who?' · '+escH(who):''}${x.ss_note?' · '+escH(x.ss_note):''}</div>
+      </div>
+      <button class="btn ghost bk-undo" data-id="${x.id}" type="button" style="width:auto;padding:6px 12px;font-size:13px">ফেরত নিন</button>
+    </div>`;
+  }).join('');
+}
+if($('bankAutoList')) $('bankAutoList').addEventListener('click',async e=>{
+  const b=e.target.closest('.bk-undo'); if(!b) return;
+  if(!confirm('এই এন্ট্রি হিসাব থেকে মুছে আবার অপেক্ষমাণ তালিকায় পাঠাবেন?')) return;
+  b.disabled=true;
+  const {data,error}=await db.rpc('bank_auto_undo',{p_id:Number(b.dataset.id)});
+  if(error||!data||!data.ok){ b.disabled=false; toast('হয়নি: '+((error&&error.message)||(data&&data.error)||''),true); return; }
+  toast('ফেরত নেওয়া হয়েছে, এখন অপেক্ষমাণ তালিকায় আছে'); await loadAll();
 });
 
 /* ---------- সেভ: টাকা যোগ (ক্যাশ) ---------- */
